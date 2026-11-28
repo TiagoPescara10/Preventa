@@ -1,8 +1,8 @@
 import { Navigate } from 'react-router'
 
 import { PantallaCarga } from '../components/ui/PantallaCarga'
-import { inicioPorRol } from '../features/auth/AuthContext'
 import { useAuth } from '../hooks/useAuth'
+import { inicioPorRol } from './navegacion'
 
 /** `/` y rutas desconocidas: al inicio del rol si hay sesión, si no al login. */
 export function Inicio() {

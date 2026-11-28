@@ -9,7 +9,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { MENSAJES, traducirError } from '../../lib/errores'
 import { type LoginForm, loginSchema } from '../../lib/schemas'
-import { inicioPorRol } from './AuthContext'
+import { inicioPorRol } from '../../routes/navegacion'
 
 /** Ruta que el usuario intentaba abrir antes de que lo mandaran al login. */
 function rutaDeOrigen(state: unknown): string | null {
