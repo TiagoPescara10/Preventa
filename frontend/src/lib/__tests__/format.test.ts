@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatearFecha, formatearMoneda } from './format'
+import { formatearFecha, formatearMoneda } from '../format'
 
 describe('formatearMoneda', () => {
   it('formatea en pesos argentinos', () => {

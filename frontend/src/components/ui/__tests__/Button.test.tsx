@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { Button } from './Button'
+import { Button } from '../Button'
 
 describe('Button', () => {
   it('muestra el texto y responde al click', async () => {

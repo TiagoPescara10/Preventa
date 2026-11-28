@@ -2,8 +2,8 @@ import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { MENSAJES } from './errores'
-import { crearQueryClient } from './queryClient'
+import { MENSAJES } from '../errores'
+import { crearQueryClient } from '../queryClient'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 

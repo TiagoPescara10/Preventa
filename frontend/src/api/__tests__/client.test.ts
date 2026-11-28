@@ -7,8 +7,8 @@ import {
 } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { login, logout, me } from './auth'
-import { api, getAccessToken, onSesionExpirada, RUTAS_AUTH, setAccessToken } from './client'
+import { login, logout, me } from '../auth'
+import { api, getAccessToken, onSesionExpirada, RUTAS_AUTH, setAccessToken } from '../client'
 
 type Respuesta = { status: number; data?: unknown }
 type Manejador = (config: InternalAxiosRequestConfig) => Respuesta | Promise<Respuesta>
