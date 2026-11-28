@@ -20,6 +20,7 @@ export const MENSAJES = {
   timeout: 'El servidor tardó demasiado en responder. Intentá de nuevo.',
   datosInvalidos: 'Revisá los datos ingresados.',
   noAutenticado: 'Tu sesión expiró. Iniciá sesión de nuevo.',
+  credenciales: 'Email o contraseña incorrectos.',
   sinPermiso: 'No tenés permiso para realizar esta acción.',
   noEncontrado: 'No encontramos lo que buscabas.',
   conflicto: 'La operación no se puede realizar en el estado actual.',
