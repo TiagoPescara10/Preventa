@@ -1,5 +1,5 @@
-"""Business rules (RN-xx) for pedidos, applied inside transactions.
+"""Reglas de negocio (RN-xx) de pedidos, aplicadas dentro de transacciones.
 
-Rules raise core.exceptions.ReglaDeNegocioError (400) or ConflictoError (409).
-This is the most tested layer (tests/test_services.py).
+Las reglas lanzan core.exceptions.ReglaDeNegocioError (400) o ConflictoError (409).
+Es la capa más testeada (tests/test_services.py).
 """

@@ -1,1 +1,1 @@
-"""Object-level permissions for catalogo. Role permissions live in core.permissions."""
+"""Permisos a nivel de objeto para catalogo. Los permisos por rol están en core.permissions."""

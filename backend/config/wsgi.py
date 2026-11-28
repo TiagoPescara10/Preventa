@@ -1,4 +1,4 @@
-"""WSGI entry point (used by gunicorn in production)."""
+"""Punto de entrada WSGI (lo usa gunicorn en producción)."""
 
 import os
 

@@ -1,1 +1,1 @@
-"""Object-level permissions for pedidos. Role permissions live in core.permissions."""
+"""Permisos a nivel de objeto para pedidos. Los permisos por rol están en core.permissions."""

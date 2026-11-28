@@ -1,4 +1,4 @@
-"""Base settings shared by every environment (dev, test, prod)."""
+"""Settings base compartidos por todos los entornos (dev, test, prod)."""
 
 from datetime import timedelta
 from pathlib import Path
@@ -20,7 +20,7 @@ SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
-# --- Applications ----------------------------------------------------------
+# --- Aplicaciones ----------------------------------------------------------
 
 DJANGO_APPS = [
     "django.contrib.admin",
@@ -34,7 +34,7 @@ DJANGO_APPS = [
 THIRD_PARTY_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
-    "rest_framework_simplejwt.token_blacklist",  # logout invalidates the refresh
+    "rest_framework_simplejwt.token_blacklist",  # el logout invalida el refresh
     "drf_spectacular",
     "corsheaders",
 ]
@@ -77,14 +77,14 @@ TEMPLATES = [
     },
 ]
 
-# --- Database --------------------------------------------------------------
+# --- Base de datos ---------------------------------------------------------
 
 DATABASES = {"default": env.db("DATABASE_URL")}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# --- Auth ------------------------------------------------------------------
+# --- Autenticación ---------------------------------------------------------
 
-# Custom user model: must be set BEFORE the first migration.
+# Modelo de usuario propio: se tiene que configurar ANTES de la primera migración.
 AUTH_USER_MODEL = "usuarios.Usuario"
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -94,14 +94,14 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# --- i18n / time zone ------------------------------------------------------
+# --- i18n / zona horaria ---------------------------------------------------
 
 LANGUAGE_CODE = "es-ar"
 TIME_ZONE = "America/Argentina/Cordoba"
 USE_I18N = True
 USE_TZ = True
 
-# --- Static files ----------------------------------------------------------
+# --- Archivos estáticos ----------------------------------------------------
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
@@ -122,8 +122,8 @@ REST_FRAMEWORK = {
 }
 
 # --- JWT (simplejwt) -------------------------------------------------------
-# Access token: returned in the response body, kept in memory by the frontend.
-# Refresh token: sent only as an httpOnly cookie.
+# Access token: se devuelve en el body de la respuesta; el frontend lo guarda en memoria.
+# Refresh token: se envía solo como cookie httpOnly.
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
@@ -146,7 +146,7 @@ JWT_REFRESH_COOKIE = {
 # --- CORS ------------------------------------------------------------------
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
-CORS_ALLOW_CREDENTIALS = True  # needed for the refresh cookie
+CORS_ALLOW_CREDENTIALS = True  # necesario para la cookie del refresh
 CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS")
 
 # --- OpenAPI (drf-spectacular) ---------------------------------------------

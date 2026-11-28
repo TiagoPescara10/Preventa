@@ -1,4 +1,4 @@
-"""Serializers for pedidos: validate input format/types and shape the output.
+"""Serializers de pedidos: validan formato y tipos de la entrada y arman la salida.
 
-No business rules here.
+Acá no van reglas de negocio.
 """

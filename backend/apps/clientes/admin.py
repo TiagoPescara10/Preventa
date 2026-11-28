@@ -1,1 +1,1 @@
-"""Django admin registration for the clientes models."""
+"""Registro en el admin de Django de los modelos de clientes."""

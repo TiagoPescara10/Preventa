@@ -1,4 +1,4 @@
-"""Production settings (Render)."""
+"""Settings de producción (Render)."""
 
 from .base import *  # noqa: F403
 
@@ -12,6 +12,6 @@ SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 
-# Frontend (Vercel) and API (Render) live on different domains.
+# El frontend (Vercel) y la API (Render) están en dominios distintos.
 JWT_REFRESH_COOKIE["SECURE"] = True  # noqa: F405
 JWT_REFRESH_COOKIE["SAMESITE"] = "None"  # noqa: F405

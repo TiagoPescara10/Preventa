@@ -1,1 +1,1 @@
-"""Endpoint and permission tests for catalogo."""
+"""Tests de endpoints y permisos de catalogo."""

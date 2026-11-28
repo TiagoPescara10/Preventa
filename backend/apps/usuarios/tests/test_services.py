@@ -1,4 +1,4 @@
-"""Business rule tests for usuarios services."""
+"""Tests de reglas de negocio de los services de usuarios."""
 
 import pytest
 
@@ -27,7 +27,7 @@ def test_crear_usuario_guarda_el_password_hasheado():
 
 
 def test_crear_usuario_cliente_sin_vinculo_por_ahora():
-    # TODO(HU-05): should fail without a cliente once the link exists.
+    # TODO(HU-05): tiene que fallar sin cliente cuando exista el vínculo.
     usuario = services.crear_usuario(
         email="almacen@example.com", nombre="Almacén", rol=Rol.CLIENTE, password="clave-larga-42"
     )
@@ -90,7 +90,7 @@ def test_rn09_desactivar_es_baja_logica():
     services.desactivar_usuario(usuario=usuario, actor=admin)
 
     usuario.refresh_from_db()
-    assert not usuario.is_active  # still in the table, only deactivated
+    assert not usuario.is_active  # sigue en la tabla, solo desactivado
 
 
 def test_rn15_admin_no_puede_desactivarse_a_si_mismo():

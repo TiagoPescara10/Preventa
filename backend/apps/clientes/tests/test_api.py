@@ -1,1 +1,1 @@
-"""Endpoint and permission tests for clientes."""
+"""Tests de endpoints y permisos de clientes."""

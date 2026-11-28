@@ -1,4 +1,4 @@
-"""Models of the clientes app: Zona, Cliente.
+"""Modelos de la app clientes: Zona, Cliente.
 
-Defined in a later sprint, extending core.models.TimeStampedModel / SoftDeleteModel.
+Se definen en un sprint posterior, extendiendo core.models.TimeStampedModel / SoftDeleteModel.
 """

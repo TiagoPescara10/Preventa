@@ -1,1 +1,1 @@
-"""factory-boy factories for the catalogo models."""
+"""Factories de factory-boy para los modelos de catalogo."""

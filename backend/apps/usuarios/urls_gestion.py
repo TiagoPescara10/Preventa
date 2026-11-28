@@ -1,4 +1,4 @@
-"""User management routes, mounted at /api/v1/usuarios/ (auth routes live in urls.py)."""
+"""Rutas de gestión de usuarios, montadas en /api/v1/usuarios/ (las de auth están en urls.py)."""
 
 from rest_framework.routers import SimpleRouter
 

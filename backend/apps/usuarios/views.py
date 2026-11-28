@@ -1,7 +1,7 @@
-"""Auth endpoints and user management (ADMIN only).
+"""Endpoints de autenticación y gestión de usuarios (solo ADMIN).
 
-The access token goes in the response body (the frontend keeps it in memory).
-The refresh token is only ever sent as an httpOnly cookie.
+El access token va en el body de la respuesta (el frontend lo guarda en memoria).
+El refresh token solo se envía como cookie httpOnly.
 """
 
 from contextlib import suppress
@@ -47,7 +47,7 @@ def _set_refresh_cookie(response, refresh: str):
 
 
 class LoginView(TokenObtainPairView):
-    """POST email + password -> {"access": ...} and refresh cookie."""
+    """POST email + password -> {"access": ...} y cookie del refresh."""
 
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -66,7 +66,7 @@ class LoginView(TokenObtainPairView):
 
 
 class RefreshView(APIView):
-    """POST with the refresh cookie -> new {"access": ...}."""
+    """POST con la cookie del refresh -> nuevo {"access": ...}."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -86,21 +86,21 @@ class RefreshView(APIView):
         try:
             serializer.is_valid(raise_exception=True)
         except (TokenError, AuthenticationFailed):
-            # Covers InvalidToken and a deactivated user. Returned directly: with
-            # no authentication_classes DRF would turn AuthenticationFailed into a 403.
+            # Cubre InvalidToken y un usuario desactivado. Se responde directamente: sin
+            # authentication_classes, DRF convertiría AuthenticationFailed en un 403.
             return Response(
                 {"detail": "Refresh token inválido o expirado."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
         response = Response({"access": serializer.validated_data["access"]})
-        if "refresh" in serializer.validated_data:  # only when ROTATE_REFRESH_TOKENS is on
+        if "refresh" in serializer.validated_data:  # solo si ROTATE_REFRESH_TOKENS está activo
             _set_refresh_cookie(response, serializer.validated_data["refresh"])
         return response
 
 
 class LogoutView(APIView):
-    """POST -> blacklists the refresh token and deletes its cookie."""
+    """POST -> pone el refresh token en la blacklist y borra su cookie."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -109,7 +109,7 @@ class LogoutView(APIView):
     def post(self, request):
         refresh = request.COOKIES.get(COOKIE["NAME"])
         if refresh:
-            # Already invalid or expired: nothing to revoke.
+            # Ya es inválido o expiró: no hay nada que revocar.
             with suppress(TokenError):
                 RefreshToken(refresh).blacklist()
 
@@ -119,7 +119,7 @@ class LogoutView(APIView):
 
 
 class MeView(APIView):
-    """GET the authenticated user."""
+    """GET del usuario autenticado."""
 
     @extend_schema(responses=UsuarioSerializer)
     def get(self, request):
@@ -134,9 +134,9 @@ class MeView(APIView):
     activar=extend_schema(request=None),
 )
 class UsuarioViewSet(viewsets.GenericViewSet):
-    """User management: list, create, detail, edit nombre/rol, activar/desactivar.
+    """Gestión de usuarios: listar, crear, detalle, editar nombre/rol, activar/desactivar.
 
-    No DELETE: users are deactivated (RN-09). Only ADMIN.
+    Sin DELETE: los usuarios se desactivan (RN-09). Solo ADMIN.
     """
 
     permission_classes = [IsAdmin]

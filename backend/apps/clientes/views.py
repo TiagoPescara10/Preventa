@@ -1,4 +1,4 @@
-"""API views for clientes: check permissions and delegate to services/selectors.
+"""Vistas de la API de clientes: validan permisos y delegan en services/selectors.
 
-No business logic here.
+Acá no va lógica de negocio.
 """

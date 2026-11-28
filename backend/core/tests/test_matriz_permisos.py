@@ -1,11 +1,11 @@
-"""Permission matrix: every protected endpoint x every role, per the spec table
-("Roles y permisos" in docs/especificacion.md).
+"""Matriz de permisos: cada endpoint protegido x cada rol, según la tabla de la especificación
+("Roles y permisos" en docs/especificacion.md).
 
-To cover a new endpoint, add one Fila to MATRIZ. The guard test at the end fails
-if an /api/v1/ route is neither in MATRIZ nor in PUBLICAS, so nothing is forgotten.
+Para cubrir un endpoint nuevo, agregá una Fila a MATRIZ. El test de control del final falla
+si una ruta de /api/v1/ no está ni en MATRIZ ni en PUBLICAS, así no se olvida ninguna.
 
-Requests go through the real JWT authentication (Bearer access token), not
-force_authenticate, so the check is the same one the frontend hits.
+Las requests pasan por la autenticación JWT real (Bearer access token), no por
+force_authenticate, así el chequeo es el mismo que recibe el frontend.
 """
 
 from collections.abc import Callable
@@ -27,7 +27,7 @@ def esperado(admin, operador, cliente, anonimo=401):
     return {Rol.ADMIN: admin, Rol.OPERADOR: operador, Rol.CLIENTE: cliente, ANONIMO: anonimo}
 
 
-# Shortcuts for the usual rows of the spec table.
+# Atajos para las filas habituales de la tabla de la especificación.
 def solo_admin(ok=200):
     return esperado(ok, 403, 403)
 
@@ -38,16 +38,19 @@ def todos_autenticados(ok=200):
 
 @dataclass
 class Contexto:
-    """Objects the rows can point at. Add fields here as new apps appear."""
+    """Objetos a los que pueden apuntar las filas.
+
+    Agregá campos acá a medida que aparezcan apps nuevas.
+    """
 
     otro_usuario: object
 
 
 @dataclass
 class Fila:
-    accion: str  # wording close to the spec table, used as test id
+    accion: str  # texto parecido al de la tabla de la especificación, se usa como id del test
     metodo: str
-    ruta: str  # URL name
+    ruta: str  # nombre de la URL
     codigos: dict
     args: Callable[[Contexto], list] = lambda ctx: []
     body: Callable[[Contexto], dict] = field(default=lambda ctx: {})
@@ -58,7 +61,7 @@ def _otro(ctx):
 
 
 MATRIZ = [
-    # --- auth ---
+    # --- autenticación ---
     Fila("ver mi usuario (/me)", "get", "auth-me", todos_autenticados()),
     # --- Gestionar usuarios y roles: solo Administrador ---
     Fila("listar usuarios", "get", "usuario-list", solo_admin()),
@@ -87,7 +90,7 @@ MATRIZ = [
     Fila("activar usuario", "post", "usuario-activar", solo_admin(), args=_otro),
 ]
 
-# Routes that do not require authentication on purpose.
+# Rutas que a propósito no requieren autenticación.
 PUBLICAS = {"health", "auth-login", "auth-refresh", "auth-logout"}
 
 
@@ -113,11 +116,11 @@ def test_matriz_de_permisos(fila, rol):
     assert response.status_code == fila.codigos[rol], response.data
 
 
-# --- guards -------------------------------------------------------------------
+# --- controles ----------------------------------------------------------------
 
 
 def _nombres_de_rutas_api(patrones=None, prefijo=""):
-    """URL names of every route under /api/v1/."""
+    """Nombres de URL de todas las rutas bajo /api/v1/."""
     patrones = get_resolver().url_patterns if patrones is None else patrones
     nombres = set()
     for p in patrones:

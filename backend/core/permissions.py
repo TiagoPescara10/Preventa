@@ -1,4 +1,4 @@
-"""Role-based DRF permissions. The backend is the source of truth for access."""
+"""Permisos de DRF por rol. El backend es la fuente de verdad del acceso."""
 
 from rest_framework.permissions import BasePermission
 
@@ -11,8 +11,8 @@ class _TieneRol(BasePermission):
         return bool(
             user
             and user.is_authenticated
-            # Django treats inactive users as authenticated; deny them here too
-            # instead of relying only on the authentication backend.
+            # Django considera autenticados a los usuarios inactivos; se los rechaza
+            # también acá en vez de depender solo del backend de autenticación.
             and user.is_active
             and getattr(user, "rol", None) == self.rol
         )

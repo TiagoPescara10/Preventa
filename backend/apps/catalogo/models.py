@@ -1,4 +1,4 @@
-"""Models of the catalogo app: Categoria, Producto, ListaPrecios, Precio.
+"""Modelos de la app catalogo: Categoria, Producto, ListaPrecios, Precio.
 
-Defined in a later sprint, extending core.models.TimeStampedModel / SoftDeleteModel.
+Se definen en un sprint posterior, extendiendo core.models.TimeStampedModel / SoftDeleteModel.
 """

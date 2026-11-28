@@ -1,4 +1,4 @@
-"""Usuario: custom user model, login by email, one role per user."""
+"""Usuario: modelo de usuario propio, login por email, un rol por usuario."""
 
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
@@ -19,14 +19,14 @@ class UsuarioManager(BaseUserManager):
 
     @classmethod
     def normalize_email(cls, email):
-        """Emails are case-insensitive: lowercase the whole address and strip spaces.
+        """Los emails no distinguen mayúsculas: pasa la dirección a minúsculas y quita espacios.
 
-        Django's default only lowercases the domain (#105).
+        Por defecto Django solo pasa a minúsculas el dominio (#105).
         """
         return (email or "").strip().lower()
 
     def get_by_natural_key(self, username):
-        # Used by authenticate(): lets the login work whatever the case typed.
+        # Lo usa authenticate(): permite el login sin importar las mayúsculas que se escriban.
         return self.get(**{self.model.USERNAME_FIELD: self.normalize_email(username)})
 
     def _create_user(self, email, password, **extra_fields):
@@ -53,12 +53,12 @@ class UsuarioManager(BaseUserManager):
 
 
 class Usuario(AbstractUser, TimeStampedModel):
-    """A user of the platform.
+    """Un usuario de la plataforma.
 
-    - Login with email (no username). The email is stored lowercase and is unique
-      ignoring case, also in the database (#105).
-    - `is_active` from AbstractUser is the "activo" flag (baja logica, RN-09).
-    - The link to Cliente (required when rol == CLIENTE) is added in a later sprint.
+    - Login con email (sin username). El email se guarda en minúsculas y es único
+      sin distinguir mayúsculas, también en la base de datos (#105).
+    - `is_active` de AbstractUser es el indicador "activo" (baja lógica, RN-09).
+    - El vínculo con Cliente (obligatorio si rol == CLIENTE) se agrega en un sprint posterior.
     """
 
     username = None
@@ -90,7 +90,8 @@ class Usuario(AbstractUser, TimeStampedModel):
         return self.email
 
     def save(self, *args, **kwargs):
-        # Covers every write path (admin, factories, plain .save()), not only the manager.
+        # Cubre todos los caminos de escritura (admin, factories, .save() directo),
+        # no solo el manager.
         self.email = self.__class__.objects.normalize_email(self.email)
         super().save(*args, **kwargs)
 

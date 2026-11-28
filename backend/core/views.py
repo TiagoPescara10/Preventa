@@ -1,4 +1,4 @@
-"""Shared technical endpoints."""
+"""Endpoints técnicos compartidos."""
 
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
@@ -14,5 +14,5 @@ from rest_framework.response import Response
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health(request):
-    """Liveness check used by Render and CI."""
+    """Chequeo de vida que usan Render y CI."""
     return Response({"status": "ok"})

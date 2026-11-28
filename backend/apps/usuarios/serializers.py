@@ -1,6 +1,6 @@
-"""Usuario serializers: input validation and output shape.
+"""Serializers de Usuario: validación de la entrada y forma de la salida.
 
-No serializer here ever outputs the password: it is write_only on input.
+Ningún serializer de acá devuelve la contraseña: en la entrada es write_only.
 """
 
 from django.contrib.auth.password_validation import validate_password
@@ -11,7 +11,7 @@ from .models import Rol, Usuario
 
 
 class UsuarioSerializer(serializers.ModelSerializer):
-    """Shape used by the auth endpoints (login, /me)."""
+    """Forma que usan los endpoints de auth (login, /me)."""
 
     class Meta:
         model = Usuario
@@ -20,7 +20,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
 
 
 class UsuarioAdminSerializer(serializers.ModelSerializer):
-    """Output of the user management endpoints."""
+    """Salida de los endpoints de gestión de usuarios."""
 
     activo = serializers.BooleanField(source="is_active", read_only=True)
 
@@ -38,7 +38,7 @@ class UsuarioCrearSerializer(serializers.ModelSerializer):
         fields = ["email", "nombre", "rol", "password"]
         extra_kwargs = {
             "rol": {"required": True},
-            # Replaced by validate_email, which ignores case (#105).
+            # Lo reemplaza validate_email, que no distingue mayúsculas (#105).
             "email": {"validators": []},
         }
 
@@ -49,8 +49,8 @@ class UsuarioCrearSerializer(serializers.ModelSerializer):
         return email
 
     def validate(self, attrs):
-        # Unsaved instance so UserAttributeSimilarityValidator can compare
-        # the password against email and nombre.
+        # Instancia sin guardar para que UserAttributeSimilarityValidator pueda comparar
+        # la contraseña con el email y el nombre.
         candidato = Usuario(email=attrs["email"], nombre=attrs["nombre"], rol=attrs["rol"])
         try:
             validate_password(attrs["password"], user=candidato)
@@ -60,14 +60,14 @@ class UsuarioCrearSerializer(serializers.ModelSerializer):
 
 
 class UsuarioEditarSerializer(serializers.Serializer):
-    """PATCH body. Only nombre and rol; any other field (email, password...) is ignored."""
+    """Body del PATCH. Solo nombre y rol; cualquier otro campo (email, password...) se ignora."""
 
     nombre = serializers.CharField(max_length=150, required=False)
     rol = serializers.ChoiceField(choices=Rol.choices, required=False)
 
 
 class UsuarioFiltroSerializer(serializers.Serializer):
-    """Query params of the list endpoint."""
+    """Query params del endpoint de listado."""
 
     search = serializers.CharField(required=False, help_text="Busca en email o nombre")
     rol = serializers.ChoiceField(choices=Rol.choices, required=False)
