@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** Client-side validation only; the backend is the source of truth. */
+/** Validación solo del lado del cliente; la fuente de verdad es el backend. */
 export const loginSchema = z.object({
   email: z.email('Ingresá un email válido'),
   password: z.string().min(1, 'Ingresá tu contraseña'),

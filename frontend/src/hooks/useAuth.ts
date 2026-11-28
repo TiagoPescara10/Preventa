@@ -5,7 +5,7 @@ interface AuthState {
 }
 
 /**
- * Placeholder: the real session (login, refresh, logout) is implemented in a later sprint.
+ * Placeholder: la sesión real (login, refresh, logout) se implementa en un sprint posterior.
  */
 export function useAuth(): AuthState {
   return { usuario: null }
