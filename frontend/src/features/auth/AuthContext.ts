@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 
-import type { Rol, Usuario } from '../../types/usuario'
+import type { Usuario } from '../../types/usuario'
 
 /** Por qué no hay usuario: nunca inició sesión, cerró sesión o la sesión expiró. */
 export type MotivoSinSesion = 'sin-sesion' | 'logout' | 'expirada'
@@ -16,8 +16,3 @@ export interface AuthContextValue {
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
-
-/** Pantalla de inicio de cada rol. */
-export function inicioPorRol(rol: Rol): string {
-  return rol === 'CLIENTE' ? '/catalogo' : '/panel'
-}

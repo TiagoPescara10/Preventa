@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 
 import { PantallaCarga } from '../components/ui/PantallaCarga'
-import { inicioPorRol } from '../features/auth/AuthContext'
 import { useAuth } from '../hooks/useAuth'
 import type { Rol } from '../types/usuario'
+import { inicioPorRol } from './navegacion'
 
 interface Props {
   roles: Rol[]

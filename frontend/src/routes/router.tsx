@@ -1,45 +1,30 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 
+import { Proximamente } from '../components/ui/Proximamente'
 import { LoginPage } from '../features/auth/LoginPage'
-import { CatalogoPage } from '../features/catalogo/CatalogoPage'
-import { PanelPage } from '../features/panel/PanelPage'
-import { MisPedidosPage } from '../features/pedidos/MisPedidosPage'
 import { Inicio } from './Inicio'
 import { LayoutPrivado } from './LayoutPrivado'
+import { rolesConAcceso, type Seccion, type SeccionId, SECCIONES } from './navegacion'
 import { ProtectedRoute } from './ProtectedRoute'
+
+/** Una ruta por sección, protegida con los roles que la tienen en su menú. */
+const rutasDeSecciones: RouteObject[] = (Object.keys(SECCIONES) as SeccionId[]).map((id) => {
+  const seccion: Seccion = SECCIONES[id]
+  const { Pagina } = seccion
+  return {
+    path: seccion.ruta,
+    element: (
+      <ProtectedRoute roles={rolesConAcceso(id)}>
+        {Pagina ? <Pagina /> : <Proximamente titulo={seccion.etiqueta} />}
+      </ProtectedRoute>
+    ),
+  }
+})
 
 export const rutas: RouteObject[] = [
   { path: '/', element: <Inicio /> },
   { path: '/login', element: <LoginPage /> },
-  {
-    element: <LayoutPrivado />,
-    children: [
-      {
-        path: '/catalogo',
-        element: (
-          <ProtectedRoute roles={['ADMIN', 'OPERADOR', 'CLIENTE']}>
-            <CatalogoPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: '/mis-pedidos',
-        element: (
-          <ProtectedRoute roles={['CLIENTE']}>
-            <MisPedidosPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: '/panel',
-        element: (
-          <ProtectedRoute roles={['ADMIN', 'OPERADOR']}>
-            <PanelPage />
-          </ProtectedRoute>
-        ),
-      },
-    ],
-  },
+  { element: <LayoutPrivado />, children: rutasDeSecciones },
   { path: '*', element: <Inicio /> },
 ]
 
