@@ -1,12 +1,12 @@
-import type { Usuario } from '../types/usuario'
+import { use } from 'react'
 
-interface AuthState {
-  usuario: Usuario | null
-}
+import { AuthContext, type AuthContextValue } from '../features/auth/AuthContext'
 
-/**
- * Placeholder: la sesión real (login, refresh, logout) se implementa en un sprint posterior.
- */
-export function useAuth(): AuthState {
-  return { usuario: null }
+/** Sesión actual: usuario, estado de carga, login y logout. Requiere <AuthProvider>. */
+export function useAuth(): AuthContextValue {
+  const contexto = use(AuthContext)
+  if (!contexto) {
+    throw new Error('useAuth se tiene que usar dentro de <AuthProvider>.')
+  }
+  return contexto
 }
