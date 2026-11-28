@@ -1,24 +1,140 @@
-import { Outlet } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
 
 import { BotonCerrarSesion } from '../features/auth/BotonCerrarSesion'
 import { useAuth } from '../hooks/useAuth'
+import type { Rol } from '../types/usuario'
+import { ETIQUETA_ROL, menuDe } from './navegacion'
 
-/** Encabezado mínimo de las pantallas con sesión. El layout completo llega con la #22. */
+const ID_MENU_MOVIL = 'menu-movil'
+
+function claseItem({ isActive }: { isActive: boolean }) {
+  return [
+    'block rounded-md px-3 py-2 text-sm font-medium',
+    'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none',
+    isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100',
+  ].join(' ')
+}
+
+/** Lista de items del menú del rol. El item activo lleva aria-current="page" (NavLink). */
+function Menu({ rol, onNavegar }: { rol: Rol; onNavegar?: () => void }) {
+  return (
+    <ul className="space-y-1">
+      {menuDe(rol).map((seccion) => (
+        <li key={seccion.ruta}>
+          <NavLink to={seccion.ruta} className={claseItem} onClick={onNavegar}>
+            {seccion.etiqueta}
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function IconoMenu({ abierto }: { abierto: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-6"
+      fill="none"
+      stroke="currentColor"
+    >
+      {abierto ? (
+        <path strokeLinecap="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" />
+      ) : (
+        <path strokeLinecap="round" strokeWidth={2} d="M4 7h16M4 12h16M4 17h16" />
+      )}
+    </svg>
+  )
+}
+
+/**
+ * Layout de las pantallas con sesión: encabezado con el usuario, su rol y el botón
+ * de cerrar sesión, y el menú de su rol (barra lateral en escritorio, desplegable
+ * con botón en celular).
+ */
 export function LayoutPrivado() {
   const { usuario } = useAuth()
+  const [menuAbierto, setMenuAbierto] = useState(false)
+  const botonMenuRef = useRef<HTMLButtonElement>(null)
+  const { pathname } = useLocation()
+
+  // Al cambiar de ruta (incluso con atrás/adelante del navegador) se cierra el menú.
+  const [rutaAnterior, setRutaAnterior] = useState(pathname)
+  if (rutaAnterior !== pathname) {
+    setRutaAnterior(pathname)
+    setMenuAbierto(false)
+  }
+
+  useEffect(() => {
+    if (!menuAbierto) return
+    function alPresionarTecla(evento: KeyboardEvent) {
+      if (evento.key === 'Escape') {
+        setMenuAbierto(false)
+        botonMenuRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', alPresionarTecla)
+    return () => document.removeEventListener('keydown', alPresionarTecla)
+  }, [menuAbierto])
+
+  // Sin sesión no hay menú: ProtectedRoute redirige al login.
+  if (!usuario) return <Outlet />
 
   return (
-    <>
-      {usuario && (
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6">
-          <p className="text-sm text-slate-700">
-            <span className="font-medium text-slate-900">{usuario.nombre}</span>
-            <span className="text-slate-500"> · {usuario.email}</span>
-          </p>
-          <BotonCerrarSesion />
-        </header>
-      )}
-      <Outlet />
-    </>
+    <div className="min-h-dvh bg-slate-50">
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
+        <div className="relative flex items-center gap-3 px-4 py-3 sm:px-6">
+          <button
+            ref={botonMenuRef}
+            type="button"
+            className="-ml-1 rounded-md p-1 text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none md:hidden"
+            aria-expanded={menuAbierto}
+            aria-controls={ID_MENU_MOVIL}
+            aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
+            onClick={() => setMenuAbierto((abierto) => !abierto)}
+          >
+            <IconoMenu abierto={menuAbierto} />
+          </button>
+          {/* Justo después del botón, para que el siguiente Tab entre al menú. */}
+          {menuAbierto && (
+            <nav
+              id={ID_MENU_MOVIL}
+              aria-label="Menú principal"
+              className="absolute inset-x-0 top-full border-b border-slate-200 bg-white px-4 py-3 shadow-md md:hidden"
+            >
+              <p className="mb-2 text-sm text-slate-600 sm:hidden">
+                <span className="font-medium text-slate-900">{usuario.nombre}</span> ·{' '}
+                {ETIQUETA_ROL[usuario.rol]}
+              </p>
+              <Menu rol={usuario.rol} onNavegar={() => setMenuAbierto(false)} />
+            </nav>
+          )}
+
+          <span className="text-lg font-semibold text-slate-900">Preventa</span>
+
+          <div className="ml-auto flex items-center gap-3">
+            <p className="hidden text-right text-sm leading-tight sm:block">
+              <span className="block font-medium text-slate-900">{usuario.nombre}</span>
+              <span className="block text-slate-500">{ETIQUETA_ROL[usuario.rol]}</span>
+            </p>
+            <BotonCerrarSesion />
+          </div>
+        </div>
+      </header>
+
+      <div className="md:flex">
+        <nav
+          aria-label="Menú principal"
+          className="hidden w-56 shrink-0 border-r border-slate-200 bg-white p-3 md:block md:min-h-[calc(100dvh-4rem)]"
+        >
+          <Menu rol={usuario.rol} />
+        </nav>
+        <main className="min-w-0 flex-1">
+          <Outlet />
+        </main>
+      </div>
+    </div>
   )
 }
