@@ -1,1 +1,4 @@
-"""Object-level permissions specific to usuarios. Role permissions live in core.permissions."""
+"""Permisos a nivel de objeto propios de usuarios.
+
+Los permisos por rol están en core.permissions.
+"""

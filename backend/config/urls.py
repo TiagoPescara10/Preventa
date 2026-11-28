@@ -1,4 +1,4 @@
-"""Root URL configuration: every API route lives under /api/v1/."""
+"""Configuración raíz de URLs: todas las rutas de la API están bajo /api/v1/."""
 
 from django.contrib import admin
 from django.urls import include, path

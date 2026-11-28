@@ -1,4 +1,4 @@
-"""Default pagination for list endpoints."""
+"""Paginación por defecto de los endpoints de listado."""
 
 from rest_framework.pagination import PageNumberPagination
 

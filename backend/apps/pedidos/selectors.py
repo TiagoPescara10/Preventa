@@ -1,1 +1,1 @@
-"""Reusable read queries for pedidos (filters by role, zone, date...)."""
+"""Consultas de lectura reutilizables para pedidos (filtros por rol, zona, fecha...)."""

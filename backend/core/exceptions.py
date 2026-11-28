@@ -1,6 +1,6 @@
-"""Business-rule errors and the DRF exception handler that renders them.
+"""Errores de reglas de negocio y el exception handler de DRF que los responde.
 
-Services raise ReglaDeNegocioError; the handler turns it into:
+Los services lanzan ReglaDeNegocioError; el handler lo convierte en:
     400 / 409  {"codigo": "RN-xx", "detalle": "..."}
 """
 
@@ -10,14 +10,14 @@ from rest_framework.views import exception_handler as drf_exception_handler
 
 
 class ReglaDeNegocioError(Exception):
-    """Raised by services.py when a business rule (RN-xx) is violated.
+    """La lanza services.py cuando se viola una regla de negocio (RN-xx).
 
-    Use status 400 for invalid data and 409 for conflicts with the current state.
+    Usar status 400 para datos inválidos y 409 para conflictos con el estado actual.
     """
 
     def __init__(self, codigo: str, detalle: str, status_code: int = status.HTTP_400_BAD_REQUEST):
         if status_code not in (status.HTTP_400_BAD_REQUEST, status.HTTP_409_CONFLICT):
-            raise ValueError("ReglaDeNegocioError only supports 400 or 409")
+            raise ValueError("ReglaDeNegocioError solo admite status 400 o 409")
         super().__init__(detalle)
         self.codigo = codigo
         self.detalle = detalle
@@ -25,7 +25,7 @@ class ReglaDeNegocioError(Exception):
 
 
 class ConflictoError(ReglaDeNegocioError):
-    """Shortcut for a 409 Conflict."""
+    """Atajo para un 409 Conflict."""
 
     def __init__(self, codigo: str, detalle: str):
         super().__init__(codigo, detalle, status.HTTP_409_CONFLICT)

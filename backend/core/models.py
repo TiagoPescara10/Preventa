@@ -1,10 +1,10 @@
-"""Abstract base models shared by every app."""
+"""Modelos base abstractos compartidos por todas las apps."""
 
 from django.db import models
 
 
 class TimeStampedModel(models.Model):
-    """Adds creado_en / actualizado_en to every table."""
+    """Agrega creado_en / actualizado_en a cada tabla."""
 
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
@@ -22,7 +22,7 @@ class SoftDeleteQuerySet(models.QuerySet):
 
 
 class SoftDeleteModel(TimeStampedModel):
-    """Baja logica: records are deactivated, never physically deleted (RN-09)."""
+    """Baja lógica: los registros se desactivan, nunca se borran físicamente (RN-09)."""
 
     activo = models.BooleanField(default=True)
 

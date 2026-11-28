@@ -10,9 +10,9 @@ interface Props {
 }
 
 /**
- * Shows `children` only to users with one of `roles`.
- * This only hides UI: the backend enforces permissions on every endpoint.
- * Real session handling comes with the auth sprint (useAuth is a placeholder).
+ * Muestra `children` solo a los usuarios que tienen alguno de los `roles`.
+ * Esto solo oculta la interfaz: el backend controla los permisos en cada endpoint.
+ * El manejo real de la sesión llega con el sprint de autenticación (useAuth es un placeholder).
  */
 export function ProtectedRoute({ roles, children }: Props) {
   const { usuario } = useAuth()

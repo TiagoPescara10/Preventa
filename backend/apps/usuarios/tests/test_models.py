@@ -1,4 +1,4 @@
-"""Usuario model and database constraints."""
+"""Modelo Usuario y restricciones de la base de datos."""
 
 import pytest
 from django.db import IntegrityError, connection, transaction
@@ -37,7 +37,7 @@ def test_get_by_natural_key_no_distingue_mayusculas():
 def test_la_base_rechaza_emails_que_solo_difieren_en_mayusculas():
     UsuarioFactory(email="ana@example.com")
 
-    # Raw SQL skips the model's normalization: the constraint itself must reject it.
+    # El SQL directo saltea la normalización del modelo: la restricción misma debe rechazarlo.
     with pytest.raises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
         cursor.execute(
             f"""

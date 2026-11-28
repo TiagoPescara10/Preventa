@@ -1,1 +1,1 @@
-"""Business rule tests for catalogo (test_rnXX_...). Added with each rule."""
+"""Tests de reglas de negocio de catalogo (test_rnXX_...). Se agregan con cada regla."""

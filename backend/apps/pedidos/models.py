@@ -1,4 +1,4 @@
-"""Models of the pedidos app: Pedido, ItemPedido, HistorialEstado.
+"""Modelos de la app pedidos: Pedido, ItemPedido, HistorialEstado.
 
-Defined in a later sprint, extending core.models.TimeStampedModel / SoftDeleteModel.
+Se definen en un sprint posterior, extendiendo core.models.TimeStampedModel / SoftDeleteModel.
 """

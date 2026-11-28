@@ -1,3 +1,3 @@
-"""Routes for clientes, mounted under /api/v1/clientes/."""
+"""Rutas de clientes, montadas bajo /api/v1/clientes/."""
 
 urlpatterns = []

@@ -1,1 +1,1 @@
-"""Endpoint and permission tests for pedidos."""
+"""Tests de endpoints y permisos de pedidos."""

@@ -1,4 +1,4 @@
-"""Reusable read queries for usuarios (filters by role, active users, ...)."""
+"""Consultas de lectura reutilizables para usuarios (filtros por rol, usuarios activos, ...)."""
 
 from django.db.models import Q, QuerySet
 
@@ -8,7 +8,10 @@ from .models import Usuario
 def listar_usuarios(
     *, busqueda: str | None = None, rol: str | None = None, activo: bool | None = None
 ) -> QuerySet[Usuario]:
-    """Users ordered by email. `busqueda` matches email or nombre (case-insensitive)."""
+    """Usuarios ordenados por email.
+
+    `busqueda` busca en email o nombre (sin distinguir mayúsculas).
+    """
     usuarios = Usuario.objects.all()
     if busqueda:
         usuarios = usuarios.filter(Q(email__icontains=busqueda) | Q(nombre__icontains=busqueda))

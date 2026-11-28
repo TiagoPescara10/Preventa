@@ -1,4 +1,4 @@
-"""API views for catalogo: check permissions and delegate to services/selectors.
+"""Vistas de la API de catalogo: validan permisos y delegan en services/selectors.
 
-No business logic here.
+Acá no va lógica de negocio.
 """

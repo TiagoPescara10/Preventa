@@ -1,4 +1,4 @@
-"""Unit tests of the role permissions in core.permissions (no database, no HTTP)."""
+"""Tests unitarios de los permisos por rol de core.permissions (sin base de datos ni HTTP)."""
 
 import pytest
 from django.contrib.auth.models import AnonymousUser

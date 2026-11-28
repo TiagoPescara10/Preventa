@@ -154,8 +154,8 @@ def test_logout_invalida_el_refresh(api):
     refresh = login(api, user.email).cookies[COOKIE].value
 
     api.post(reverse("auth-logout"))
-    # Reusing the old token (e.g. a stolen copy) must fail even though the
-    # browser already dropped the cookie.
+    # Reusar el token viejo (por ejemplo, una copia robada) tiene que fallar aunque
+    # el navegador ya haya descartado la cookie.
     api.cookies[COOKIE] = refresh
     response = api.post(reverse("auth-refresh"))
 
@@ -212,10 +212,10 @@ def url_usuario(usuario, accion=None):
 
 
 def assert_sin_password(data):
-    """No key named password (or a hash) anywhere in the payload."""
+    """Ninguna clave llamada password (ni un hash) en ninguna parte del payload."""
     texto = str(data).lower()
     assert "password" not in texto
-    assert "md5$" not in texto  # test hasher prefix
+    assert "md5$" not in texto  # prefijo del hasher de tests
 
 
 @pytest.mark.django_db
@@ -359,10 +359,10 @@ def test_usuario_creado_puede_loguearse(api_admin):
 @pytest.mark.parametrize(
     "password",
     [
-        "corta1",  # too short
-        "12345678901",  # only numbers
-        "password123",  # common
-        "marta.gomez.ventas",  # too similar to the email
+        "corta1",  # demasiado corta
+        "12345678901",  # solo números
+        "password123",  # muy común
+        "marta.gomez.ventas",  # demasiado parecida al email
     ],
 )
 def test_crear_usuario_con_password_debil_devuelve_400(api_admin, password):
@@ -572,7 +572,7 @@ def test_usuario_desactivado_pierde_acceso(api_admin):
 
     api_admin.post(url_usuario(usuario, "desactivar"))
 
-    # Cannot log in, refresh (the cookie from the earlier login) or use the access token.
+    # No puede iniciar sesión, refrescar (con la cookie del login anterior) ni usar el access token.
     assert login(APIClient(), usuario.email).status_code == 401
     assert cliente.post(reverse("auth-refresh")).status_code == 401
     cliente.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
