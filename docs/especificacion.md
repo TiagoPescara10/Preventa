@@ -465,7 +465,8 @@ RESTRICCIONES
 - NO hagas git commit, git push ni crees ramas. Yo hago los commits.
 - No inventes reglas de negocio ni modelos fuera de Usuario y los abstractos.
 - No pongas claves reales en ningun archivo.
-- Codigo y comentarios en espanol para el dominio, ingles para lo tecnico.
+- Comentarios y docstrings siempre en espanol. Los nombres tecnicos de
+  convencion (useQuery, interceptor, handler) pueden quedar en ingles.
 
 AL TERMINAR
 1. Verifica que corran: pytest, ruff check, npm run lint, npm run test,
