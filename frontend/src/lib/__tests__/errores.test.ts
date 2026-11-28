@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import { describe, expect, it } from 'vitest'
 
-import { MENSAJES, traducirError } from './errores'
+import { MENSAJES, traducirError } from '../errores'
 
 const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig
 

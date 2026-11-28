@@ -4,15 +4,20 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import * as authApi from '../api/auth'
-import { AuthProvider } from '../features/auth/AuthProvider'
-import { crearQueryClient } from '../lib/queryClient'
-import type { Rol } from '../types/usuario'
-import { inicioPorRol, MENU_POR_ROL, rolesConAcceso, SECCIONES } from './navegacion'
-import { rutas } from './router'
+import * as authApi from '../../api/auth'
+import { AuthProvider } from '../../features/auth/AuthProvider'
+import { crearQueryClient } from '../../lib/queryClient'
+import type { Rol } from '../../types/usuario'
+import { inicioPorRol, MENU_POR_ROL, rolesConAcceso, SECCIONES } from '../navegacion'
+import { rutas } from '../router'
 
-vi.mock('../api/auth', () => ({ login: vi.fn(), logout: vi.fn(), refresh: vi.fn(), me: vi.fn() }))
-vi.mock('../api/client', () => ({ onSesionExpirada: () => () => {} }))
+vi.mock('../../api/auth', () => ({
+  login: vi.fn(),
+  logout: vi.fn(),
+  refresh: vi.fn(),
+  me: vi.fn(),
+}))
+vi.mock('../../api/client', () => ({ onSesionExpirada: () => () => {} }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
 const api = vi.mocked(authApi)

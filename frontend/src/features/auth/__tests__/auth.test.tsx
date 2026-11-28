@@ -6,14 +6,14 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import * as authApi from '../../api/auth'
-import { MENSAJES } from '../../lib/errores'
-import { crearQueryClient } from '../../lib/queryClient'
-import { rutas } from '../../routes/router'
-import type { Rol, Usuario } from '../../types/usuario'
-import { AuthProvider } from './AuthProvider'
+import * as authApi from '../../../api/auth'
+import { MENSAJES } from '../../../lib/errores'
+import { crearQueryClient } from '../../../lib/queryClient'
+import { rutas } from '../../../routes/router'
+import type { Rol, Usuario } from '../../../types/usuario'
+import { AuthProvider } from '../AuthProvider'
 
-vi.mock('../../api/auth', () => ({
+vi.mock('../../../api/auth', () => ({
   login: vi.fn(),
   logout: vi.fn(),
   refresh: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock('../../api/auth', () => ({
 
 // Se captura el listener para simular que el interceptor avisa una sesión expirada.
 let avisarSesionExpirada: () => void = () => {}
-vi.mock('../../api/client', () => ({
+vi.mock('../../../api/client', () => ({
   onSesionExpirada: (listener: () => void) => {
     avisarSesionExpirada = listener
     return () => {}
