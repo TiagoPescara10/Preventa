@@ -165,7 +165,7 @@ class UsuarioViewSet(viewsets.GenericViewSet):
 
     def partial_update(self, request, pk=None):
         usuario = self._get_usuario(pk)
-        entrada = UsuarioEditarSerializer(data=request.data)
+        entrada = UsuarioEditarSerializer(data=request.data, context={"usuario": usuario})
         entrada.is_valid(raise_exception=True)
         usuario = services.editar_usuario(
             usuario=usuario, actor=request.user, **entrada.validated_data
