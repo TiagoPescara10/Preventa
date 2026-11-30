@@ -1,14 +1,13 @@
-"""Modelos de la app catalogo: Categoria y Producto.
+"""Modelos de la app catalogo: Categoria, Producto, ListaPrecios y Precio.
 
-Se definen extendiendo core.models.SoftDeleteModel (baja lógica, RN-09).
-TODO(HU-07): ListaPrecios y Precio.
+Los que admiten baja lógica extienden core.models.SoftDeleteModel (RN-09).
 """
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
-from core.models import SoftDeleteModel
+from core.models import SoftDeleteModel, TimeStampedModel
 
 # Tope del entero de Postgres: un valor mayor daría error de base (500) en vez de 400.
 STOCK_MAXIMO = 2_147_483_647
@@ -82,3 +81,65 @@ class Producto(SoftDeleteModel):
 
     def __str__(self):
         return f"{self.codigo} · {self.nombre}"
+
+
+class ListaPrecios(SoftDeleteModel):
+    """Lista de precios (ej. "Minorista", "Mayorista"). Cada cliente tiene una (RN-05).
+
+    - Nombre único sin distinguir mayúsculas.
+    - Baja lógica (RN-09): no se puede desactivar si está asignada a clientes activos.
+    """
+
+    nombre = models.CharField(max_length=100)
+
+    class Meta:
+        verbose_name = "lista de precios"
+        verbose_name_plural = "listas de precios"
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="lista_precios_nombre_unico_sin_mayusculas",
+                violation_error_message="Ya existe una lista de precios con este nombre.",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Precio(TimeStampedModel):
+    """Precio de un producto en una lista. Un solo precio por par (lista, producto).
+
+    No tiene baja lógica: quitar un producto de una lista borra su precio. Los pedidos
+    copian el precio unitario al confirmarse (RN-05), así que borrarlo no los altera.
+    """
+
+    lista = models.ForeignKey(
+        ListaPrecios,
+        on_delete=models.CASCADE,
+        related_name="precios",
+        verbose_name="lista de precios",
+    )
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name="precios")
+    precio = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        verbose_name = "precio"
+        verbose_name_plural = "precios"
+        ordering = ["lista", "producto__nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lista", "producto"],
+                name="precio_unico_por_lista_y_producto",
+                violation_error_message="El producto ya tiene precio en esta lista.",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(precio__gt=0),
+                name="precio_mayor_a_cero",
+                violation_error_message="El precio tiene que ser mayor a 0.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.producto} · {self.lista}: {self.precio}"
