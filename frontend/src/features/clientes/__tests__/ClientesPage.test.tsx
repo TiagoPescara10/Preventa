@@ -6,10 +6,12 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as clientesApi from '../../../api/clientes'
+import * as listasApi from '../../../api/listasPrecios'
 import * as zonasApi from '../../../api/zonas'
 import { MENSAJES_CUIT } from '../../../lib/cuit'
 import { crearQueryClient } from '../../../lib/queryClient'
 import type { Paginado } from '../../../types/api'
+import type { ListaPrecios } from '../../../types/catalogo'
 import type { Cliente } from '../../../types/cliente'
 import type { Rol } from '../../../types/usuario'
 import type { Zona } from '../../../types/zona'
@@ -24,10 +26,26 @@ vi.mock('../../../api/clientes', () => ({
   desactivarCliente: vi.fn(),
 }))
 vi.mock('../../../api/zonas', () => ({ listarZonas: vi.fn() }))
+vi.mock('../../../api/listasPrecios', () => ({ listarListas: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
 const api = vi.mocked(clientesApi)
 const zonasMock = vi.mocked(zonasApi)
+const listasMock = vi.mocked(listasApi)
+
+function listaPrecios(id: number, nombre: string, activo = true): ListaPrecios {
+  return {
+    id,
+    nombre,
+    activo,
+    creado_en: '2026-11-01T10:00:00-03:00',
+    actualizado_en: '2026-11-01T10:00:00-03:00',
+  }
+}
+
+const MINORISTA = listaPrecios(1, 'Minorista')
+const MAYORISTA = listaPrecios(2, 'Mayorista')
+const VIEJA_LISTA = listaPrecios(3, 'Lista Vieja', false)
 
 function zona(id: number, nombre: string, activo = true): Zona {
   return {
@@ -56,6 +74,7 @@ function cliente(id: number, datos: Partial<Cliente> = {}): Cliente {
     localidad: 'Villa María',
     telefono: '0353 452-1234',
     zona: { id: NORTE.id, nombre: NORTE.nombre },
+    lista_precios: { id: MINORISTA.id, nombre: MINORISTA.nombre },
     activo: true,
     creado_en: '2026-11-01T10:00:00-03:00',
     actualizado_en: '2026-11-01T10:00:00-03:00',
@@ -126,13 +145,16 @@ function ultimaLlamada() {
 beforeEach(() => {
   vi.clearAllMocks()
   api.listarClientes.mockResolvedValue(pagina([ROSA, PEPE]))
+  listasMock.listarListas.mockImplementation(async ({ activo } = {}) =>
+    [MAYORISTA, MINORISTA, VIEJA_LISTA].filter((l) => activo === undefined || l.activo === activo),
+  )
   zonasMock.listarZonas.mockImplementation(async ({ activo } = {}) =>
     [NORTE, SUR, VIEJA].filter((z) => activo === undefined || z.activo === activo),
   )
 })
 
 describe('listado', () => {
-  it('muestra comercio, CUIT, localidad, zona y estado', async () => {
+  it('muestra comercio, CUIT, localidad, zona, lista y estado', async () => {
     renderPagina()
     const t = await tabla()
 
@@ -140,15 +162,16 @@ describe('listado', () => {
       within(t)
         .getAllByRole('columnheader')
         .map((th) => th.textContent),
-    ).toEqual(['Comercio', 'CUIT', 'Localidad', 'Zona', 'Estado', 'Acciones'])
+    ).toEqual(['Comercio', 'CUIT', 'Localidad', 'Zona', 'Lista', 'Estado', 'Acciones'])
     const rosa = within(filaDe(t, 'Almacén Doña Rosa'))
       .getAllByRole('cell')
       .map((c) => c.textContent)
-    expect(rosa.slice(0, 5)).toEqual([
+    expect(rosa.slice(0, 6)).toEqual([
       'Almacén Doña RosaRosa Gómez S.R.L.',
       '30-71234567-1',
       'Villa María',
       'Zona Norte',
+      'Minorista',
       'Activo',
     ])
     expect(within(filaDe(t, 'Kiosco Pepe')).getByText('Inactivo')).toBeInTheDocument()
@@ -269,6 +292,8 @@ describe('crear cliente', () => {
     await user.type(within(dialogo).getByLabelText('Teléfono'), '0353 452-1234')
     await within(dialogo).findByRole('option', { name: 'Zona Norte' })
     await user.selectOptions(within(dialogo).getByLabelText('Zona'), '1')
+    await within(dialogo).findByRole('option', { name: 'Minorista' })
+    await user.selectOptions(within(dialogo).getByLabelText('Lista de precios'), '1')
   }
 
   it('el selector de zona solo ofrece zonas activas', async () => {
@@ -376,6 +401,7 @@ describe('crear cliente', () => {
       localidad: 'Villa María',
       telefono: '0353 452-1234',
       zona: 1,
+      lista_precios: 1,
     })
     expect(toast.success).toHaveBeenCalledWith(
       'Cliente Almacén Doña Rosa creado.',
@@ -469,5 +495,121 @@ describe('activar y desactivar', () => {
     expect(await within(dialogo).findByRole('alert')).toHaveTextContent(detalle)
     expect(within(dialogo).getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
     expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('lista de precios del cliente (HU-07)', () => {
+  async function abrirAltaLista(user: ReturnType<typeof userEvent.setup>) {
+    await tabla()
+    await user.click(screen.getByRole('button', { name: 'Nuevo cliente' }))
+    return screen.getByRole('dialog', { name: 'Nuevo cliente' })
+  }
+
+  it('el selector de lista solo ofrece listas activas y es obligatorio', async () => {
+    const user = renderPagina()
+    const dialogo = await abrirAltaLista(user)
+
+    const select = within(dialogo).getByLabelText('Lista de precios')
+    await within(select).findByRole('option', { name: 'Minorista' })
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Elegí una lista', 'Mayorista', 'Minorista'])
+    expect(listasMock.listarListas).toHaveBeenCalledWith({ activo: true })
+
+    await user.click(within(dialogo).getByRole('button', { name: 'Crear cliente' }))
+    expect(await within(dialogo).findByText('Elegí una lista de precios')).toBeInTheDocument()
+    expect(api.crearCliente).not.toHaveBeenCalled()
+  })
+
+  it('al editar conserva la lista actual aunque esté inactiva y permite cambiarla', async () => {
+    api.listarClientes.mockResolvedValue(
+      pagina([{ ...ROSA, lista_precios: { id: VIEJA_LISTA.id, nombre: VIEJA_LISTA.nombre } }]),
+    )
+    api.editarCliente.mockResolvedValue(ROSA)
+    const user = renderPagina()
+    await user.click(
+      within(filaDe(await tabla(), 'Almacén Doña Rosa')).getByRole('button', {
+        name: 'Editar Almacén Doña Rosa',
+      }),
+    )
+    const dialogo = screen.getByRole('dialog', { name: 'Editar cliente' })
+    const select = within(dialogo).getByLabelText('Lista de precios')
+
+    await within(select).findByRole('option', { name: 'Mayorista' })
+    expect(select).toHaveValue('3')
+    expect(
+      within(select).getByRole('option', { name: 'Lista Vieja (inactiva)' }),
+    ).toBeInTheDocument()
+
+    await user.selectOptions(select, '2')
+    await user.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() =>
+      expect(api.editarCliente).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ lista_precios: 2 }),
+      ),
+    )
+  })
+
+  it('muestra debajo del campo el 400 de lista inactiva', async () => {
+    api.crearCliente.mockRejectedValue(
+      errorHttp(400, {
+        lista_precios: ['La lista de precios Minorista está inactiva: elegí una lista activa.'],
+      }),
+    )
+    const user = renderPagina()
+    const dialogo = await abrirAltaLista(user)
+
+    await user.type(within(dialogo).getByLabelText('Nombre de fantasía'), 'Almacén')
+    await user.type(within(dialogo).getByLabelText('Razón social'), 'Almacén S.A.')
+    await user.type(within(dialogo).getByLabelText('CUIT'), '30712345671')
+    await user.type(within(dialogo).getByLabelText('Dirección'), 'San Martín 1')
+    await user.type(within(dialogo).getByLabelText('Localidad'), 'Villa María')
+    await user.type(within(dialogo).getByLabelText('Teléfono'), '1')
+    await within(dialogo).findByRole('option', { name: 'Zona Norte' })
+    await user.selectOptions(within(dialogo).getByLabelText('Zona'), '1')
+    await within(dialogo).findByRole('option', { name: 'Minorista' })
+    await user.selectOptions(within(dialogo).getByLabelText('Lista de precios'), '1')
+    await user.click(within(dialogo).getByRole('button', { name: 'Crear cliente' }))
+
+    await waitFor(() =>
+      expect(within(dialogo).getByLabelText('Lista de precios')).toHaveAccessibleDescription(
+        'La lista de precios Minorista está inactiva: elegí una lista activa.',
+      ),
+    )
+  })
+
+  it('ADMIN filtra por lista (incluye las inactivas)', async () => {
+    const user = renderPagina()
+    await tabla()
+
+    const select = screen.getByLabelText('Lista')
+    await within(select).findByRole('option', { name: 'Lista Vieja (inactiva)' })
+    await user.selectOptions(select, '2')
+
+    await waitFor(() => expect(ultimaLlamada()).toMatchObject({ lista_precios: 2, page: 1 }))
+  })
+
+  it('OPERADOR ve la columna Lista pero no el filtro (no puede leer las listas)', async () => {
+    renderPagina('OPERADOR')
+    const t = await tabla()
+
+    expect(within(filaDe(t, 'Almacén Doña Rosa')).getByText('Minorista')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Lista')).not.toBeInTheDocument()
+    expect(listasMock.listarListas).not.toHaveBeenCalled()
+  })
+
+  it('el detalle muestra la lista de precios', async () => {
+    const user = renderPagina('OPERADOR')
+    await user.click(
+      within(filaDe(await tabla(), 'Almacén Doña Rosa')).getByRole('button', {
+        name: 'Ver Almacén Doña Rosa',
+      }),
+    )
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('Lista de preciosMinorista')
   })
 })

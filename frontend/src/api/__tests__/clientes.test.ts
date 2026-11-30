@@ -53,6 +53,7 @@ describe('api de clientes', () => {
       localidad: 'Villa María',
       telefono: '0353 452-1234',
       zona: 1,
+      lista_precios: 2,
     }
 
     await crearCliente(datos)
