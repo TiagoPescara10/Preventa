@@ -36,6 +36,7 @@ const YO: UsuarioAdmin = {
   email: 'admin@example.com',
   nombre: 'Ana Admin',
   rol: 'ADMIN',
+  cliente: null,
   activo: true,
   creado_en: FECHA,
   actualizado_en: FECHA,
@@ -51,7 +52,13 @@ const MARTA: UsuarioAdmin = {
 /** App completa (AuthProvider real + router) con el admin logueado en /usuarios. */
 async function renderApp() {
   auth.refresh.mockResolvedValue('access')
-  auth.me.mockResolvedValue({ id: YO.id, email: YO.email, nombre: YO.nombre, rol: YO.rol })
+  auth.me.mockResolvedValue({
+    id: YO.id,
+    email: YO.email,
+    nombre: YO.nombre,
+    rol: YO.rol,
+    comercio: null,
+  })
   usuarios.listarUsuarios.mockResolvedValue({
     count: 2,
     next: null,
@@ -110,7 +117,11 @@ describe('usuario de la sesion despues de editar', () => {
 
     await editarNombre(user, MARTA.email, 'Marta G.')
 
-    expect(usuarios.editarUsuario).toHaveBeenCalledWith(2, { nombre: 'Marta G.', rol: 'OPERADOR' })
+    expect(usuarios.editarUsuario).toHaveBeenCalledWith(2, {
+      nombre: 'Marta G.',
+      rol: 'OPERADOR',
+      cliente: null,
+    })
     expect(within(encabezado).getByText('Ana Admin')).toBeInTheDocument()
     expect(within(encabezado).queryByText('Marta G.')).not.toBeInTheDocument()
   })
