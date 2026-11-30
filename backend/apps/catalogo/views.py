@@ -9,13 +9,18 @@ from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from apps.usuarios.models import Rol
 from core.pagination import PaginacionEstandar
-from core.permissions import IsAdmin, IsOperador, SoloLectura
+from core.permissions import IsAdmin, IsCliente, IsOperador, SoloLectura
 
 from . import selectors, services
 from .serializers import (
+    CatalogoFiltroSerializer,
+    CatalogoItemConStockSerializer,
+    CatalogoItemSerializer,
     CategoriaEscrituraSerializer,
     CategoriaFiltroSerializer,
+    CategoriaResumenSerializer,
     CategoriaSerializer,
     GuardarPreciosSerializer,
     ListaPreciosEscrituraSerializer,
@@ -259,3 +264,63 @@ class ListaPreciosViewSet(viewsets.GenericViewSet):
 
     def _get_lista(self, pk):
         return get_object_or_404(selectors.listar_listas_precios(), pk=pk)
+
+
+class CatalogoViewSet(viewsets.GenericViewSet):
+    """Catálogo para armar pedidos (HU-08): productos que se pueden pedir con su precio.
+
+    Lo ven los tres roles (solo lectura). El CLIENTE ve siempre la lista de su comercio
+    y solo si hay stock; ADMIN y OPERADOR eligen la lista con `?lista=` y ven la
+    cantidad en stock (RN-05, RN-12).
+    """
+
+    permission_classes = [(IsAdmin | IsOperador | IsCliente) & SoloLectura]
+    serializer_class = CatalogoItemConStockSerializer
+    queryset = selectors.listar_productos()
+    pagination_class = PaginacionEstandar
+    http_method_names = ["get", "head", "options"]
+
+    @extend_schema(
+        parameters=[CatalogoFiltroSerializer],
+        responses=CatalogoItemConStockSerializer(many=True),
+        description="Productos activos, de categoría activa y con precio en la lista. "
+        "`stock_disponible` solo viene para ADMIN y OPERADOR; el CLIENTE recibe "
+        "`hay_stock`.",
+    )
+    def list(self, request):
+        f = self._filtros(request)
+        lista = services.lista_del_catalogo(usuario=request.user, lista=f.get("lista"))
+        productos = selectors.catalogo(
+            lista,
+            busqueda=f.get("search"),
+            categoria_id=f.get("categoria"),
+            solo_con_stock=f["con_stock"],
+        )
+        page = self.paginate_queryset(productos)
+        # El CLIENTE ve solo si hay stock, no la cantidad.
+        salida = CatalogoItemSerializer if self._es_cliente() else CatalogoItemConStockSerializer
+        return self.get_paginated_response(salida(page, many=True).data)
+
+    @extend_schema(
+        parameters=[CatalogoFiltroSerializer(solo_lista=True)],
+        responses=CategoriaResumenSerializer(many=True),
+    )
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def categorias(self, request):
+        """Categorías con al menos un producto visible en el catálogo (para el filtro)."""
+        f = self._filtros(request, solo_lista=True)
+        lista = services.lista_del_catalogo(usuario=request.user, lista=f.get("lista"))
+        categorias = selectors.categorias_del_catalogo(lista)
+        return Response(CategoriaResumenSerializer(categorias, many=True).data)
+
+    def _es_cliente(self):
+        return self.request.user.rol == Rol.CLIENTE
+
+    def _filtros(self, request, solo_lista=False):
+        filtros = CatalogoFiltroSerializer(
+            data=request.query_params.dict(),
+            context={"elige_lista": not self._es_cliente()},
+            solo_lista=solo_lista,
+        )
+        filtros.is_valid(raise_exception=True)
+        return filtros.validated_data
