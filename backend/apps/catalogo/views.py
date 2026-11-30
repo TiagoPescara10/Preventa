@@ -4,11 +4,12 @@ Acá no va lógica de negocio.
 """
 
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema, extend_schema_view
-from rest_framework import status, viewsets
+from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from core.pagination import PaginacionEstandar
 from core.permissions import IsAdmin, IsOperador, SoloLectura
 
 from . import selectors, services
@@ -16,6 +17,12 @@ from .serializers import (
     CategoriaEscrituraSerializer,
     CategoriaFiltroSerializer,
     CategoriaSerializer,
+    GuardarPreciosSerializer,
+    ListaPreciosEscrituraSerializer,
+    ListaPreciosFiltroSerializer,
+    ListaPreciosSerializer,
+    PrecioDeListaSerializer,
+    PreciosFiltroSerializer,
     ProductoEscrituraSerializer,
     ProductoFiltroSerializer,
     ProductoSerializer,
@@ -155,3 +162,100 @@ class ProductoViewSet(viewsets.GenericViewSet):
 
     def _get_producto(self, pk):
         return get_object_or_404(selectors.listar_productos(), pk=pk)
+
+
+@extend_schema_view(
+    list=extend_schema(parameters=[ListaPreciosFiltroSerializer]),
+    create=extend_schema(
+        request=ListaPreciosEscrituraSerializer, responses={201: ListaPreciosSerializer}
+    ),
+    partial_update=extend_schema(request=ListaPreciosEscrituraSerializer),
+    desactivar=extend_schema(request=None),
+    activar=extend_schema(request=None),
+)
+class ListaPreciosViewSet(viewsets.GenericViewSet):
+    """Listas de precios y sus precios. Todo solo ADMIN.
+
+    Listar, crear, detalle, editar, activar/desactivar (sin DELETE, RN-09), ver los
+    precios de una lista (incluye los productos sin precio) y guardar varios precios a
+    la vez en una sola transacción.
+    """
+
+    permission_classes = [IsAdmin]
+    serializer_class = ListaPreciosSerializer
+    queryset = selectors.listar_listas_precios()
+    pagination_class = None  # Son pocas; los precios de una lista sí se paginan.
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def list(self, request):
+        filtros = ListaPreciosFiltroSerializer(data=request.query_params.dict())
+        filtros.is_valid(raise_exception=True)
+        listas = selectors.listar_listas_precios(activo=filtros.validated_data.get("activo"))
+        return Response(ListaPreciosSerializer(listas, many=True).data)
+
+    def create(self, request):
+        entrada = ListaPreciosEscrituraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        lista = services.crear_lista_precios(**entrada.validated_data)
+        return Response(ListaPreciosSerializer(lista).data, status=status.HTTP_201_CREATED)
+
+    def retrieve(self, request, pk=None):
+        return Response(ListaPreciosSerializer(self._get_lista(pk)).data)
+
+    def partial_update(self, request, pk=None):
+        lista = self._get_lista(pk)
+        entrada = ListaPreciosEscrituraSerializer(
+            data=request.data, partial=True, context={"lista": lista}
+        )
+        entrada.is_valid(raise_exception=True)
+        lista = services.editar_lista_precios(lista=lista, **entrada.validated_data)
+        return Response(ListaPreciosSerializer(lista).data)
+
+    @action(detail=True, methods=["post"])
+    def desactivar(self, request, pk=None):
+        lista = services.desactivar_lista_precios(lista=self._get_lista(pk))
+        return Response(ListaPreciosSerializer(lista).data)
+
+    @action(detail=True, methods=["post"])
+    def activar(self, request, pk=None):
+        lista = services.activar_lista_precios(lista=self._get_lista(pk))
+        return Response(ListaPreciosSerializer(lista).data)
+
+    @extend_schema(
+        parameters=[PreciosFiltroSerializer], responses=PrecioDeListaSerializer(many=True)
+    )
+    @action(detail=True, methods=["get"], pagination_class=PaginacionEstandar)
+    def precios(self, request, pk=None):
+        """Productos con su precio en la lista (null si no lo tienen), paginado."""
+        lista = self._get_lista(pk)
+        filtros = PreciosFiltroSerializer(data=request.query_params.dict())
+        filtros.is_valid(raise_exception=True)
+        f = filtros.validated_data
+        productos = selectors.precios_de_lista(
+            lista, busqueda=f.get("search"), con_precio=f.get("con_precio")
+        )
+        page = self.paginate_queryset(productos)
+        return self.get_paginated_response(PrecioDeListaSerializer(page, many=True).data)
+
+    @extend_schema(
+        request=GuardarPreciosSerializer,
+        responses=inline_serializer(
+            "PreciosGuardados",
+            {"guardados": serializers.IntegerField(), "quitados": serializers.IntegerField()},
+        ),
+    )
+    @precios.mapping.patch
+    def guardar_precios(self, request, pk=None):
+        """Carga, cambia o quita varios precios a la vez. Si un ítem falla, no se guarda
+        ninguno y el 400 indica cuál (ver GuardarPreciosSerializer)."""
+        lista = self._get_lista(pk)
+        entrada = GuardarPreciosSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        guardados, quitados = services.guardar_precios(
+            lista=lista,
+            precios=[(i["producto"], i["precio"]) for i in entrada.validated_data["precios"]],
+        )
+        return Response({"guardados": guardados, "quitados": quitados})
+
+    def _get_lista(self, pk):
+        return get_object_or_404(selectors.listar_listas_precios(), pk=pk)

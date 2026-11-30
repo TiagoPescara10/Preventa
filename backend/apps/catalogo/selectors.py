@@ -1,8 +1,8 @@
 """Consultas de lectura reutilizables para catalogo (filtros por rol, zona, fecha...)."""
 
-from django.db.models import Q, QuerySet
+from django.db.models import OuterRef, Q, QuerySet, Subquery
 
-from .models import Categoria, Producto
+from .models import Categoria, ListaPrecios, Precio, Producto
 
 
 def listar_categorias(*, activo: bool | None = None) -> QuerySet[Categoria]:
@@ -52,3 +52,51 @@ def codigo_en_uso(codigo: str, *, excluir_id: int | None = None) -> bool:
     if excluir_id is not None:
         productos = productos.exclude(pk=excluir_id)
     return productos.exists()
+
+
+# --- listas de precios ----------------------------------------------------------
+
+
+def listar_listas_precios(*, activo: bool | None = None) -> QuerySet[ListaPrecios]:
+    """Listas ordenadas por nombre. `activo` filtra por estado; None trae todas."""
+    listas = ListaPrecios.objects.all()
+    if activo is not None:
+        listas = listas.filter(activo=activo)
+    return listas
+
+
+def nombre_de_lista_en_uso(nombre: str, *, excluir_id: int | None = None) -> bool:
+    """True si otra lista ya usa `nombre`, sin distinguir mayúsculas."""
+    listas = ListaPrecios.objects.filter(nombre__iexact=nombre.strip())
+    if excluir_id is not None:
+        listas = listas.exclude(pk=excluir_id)
+    return listas.exists()
+
+
+def contar_clientes_activos_de_lista(lista: ListaPrecios) -> int:
+    """Clientes activos con esta lista (RN-09: con alguno, no se puede desactivar)."""
+    return lista.clientes.filter(activo=True).count()
+
+
+def precios_de_lista(
+    lista: ListaPrecios,
+    *,
+    busqueda: str | None = None,
+    con_precio: bool | None = None,
+) -> QuerySet[Producto]:
+    """Todos los productos, cada uno con su precio en `lista` (o None si no tiene).
+
+    Incluye los productos sin precio para poder cargarlos. Cada producto trae
+    `precio_en_lista` (Decimal o None). `busqueda` busca en nombre o código del
+    producto; `con_precio` filtra los que tienen (True) o no tienen (False) precio.
+    """
+    precio = Precio.objects.filter(lista=lista, producto=OuterRef("pk")).values("precio")[:1]
+    productos = listar_productos(busqueda=busqueda).annotate(precio_en_lista=Subquery(precio))
+    if con_precio is not None:
+        productos = productos.filter(precio_en_lista__isnull=not con_precio)
+    return productos
+
+
+def ids_de_productos_existentes(ids: set[int]) -> set[int]:
+    """De `ids`, los que corresponden a productos existentes (una sola consulta)."""
+    return set(Producto.objects.filter(pk__in=ids).values_list("pk", flat=True))

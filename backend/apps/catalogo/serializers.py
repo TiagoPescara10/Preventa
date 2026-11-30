@@ -6,7 +6,7 @@ Acá no van reglas de negocio.
 from rest_framework import serializers
 
 from . import selectors
-from .models import STOCK_MAXIMO, Categoria, Producto
+from .models import STOCK_MAXIMO, Categoria, ListaPrecios, Producto
 from .services import error_categoria_asignable
 
 # --- categorías -----------------------------------------------------------------
@@ -147,3 +147,133 @@ class ProductoFiltroSerializer(serializers.Serializer):
         required=False, min_value=1, help_text="Id de la categoría"
     )
     activo = serializers.BooleanField(required=False, allow_null=True, default=None)
+
+
+# --- listas de precios ----------------------------------------------------------
+
+
+class ListaPreciosSerializer(serializers.ModelSerializer):
+    """Salida de los endpoints de listas de precios."""
+
+    class Meta:
+        model = ListaPrecios
+        fields = ["id", "nombre", "activo", "creado_en", "actualizado_en"]
+        read_only_fields = fields
+
+
+class ListaPreciosResumenSerializer(serializers.ModelSerializer):
+    """Lista de precios dentro de otro recurso (cliente)."""
+
+    class Meta:
+        model = ListaPrecios
+        fields = ["id", "nombre"]
+        read_only_fields = fields
+
+
+class ListaPreciosEscrituraSerializer(serializers.Serializer):
+    """Body de alta y de edición (PATCH).
+
+    Para editar, pasar la lista en `context["lista"]` así su propio nombre no cuenta
+    como repetido.
+    """
+
+    nombre = serializers.CharField(max_length=100)
+
+    def validate_nombre(self, value):
+        nombre = value.strip()
+        lista = self.context.get("lista")
+        if selectors.nombre_de_lista_en_uso(nombre, excluir_id=lista.pk if lista else None):
+            raise serializers.ValidationError("Ya existe una lista de precios con este nombre.")
+        return nombre
+
+
+class ListaPreciosFiltroSerializer(serializers.Serializer):
+    """Query params del listado de listas."""
+
+    activo = serializers.BooleanField(required=False, allow_null=True, default=None)
+
+
+# --- precios de una lista -------------------------------------------------------
+
+
+class PrecioDeListaSerializer(serializers.Serializer):
+    """Un producto y su precio en la lista (null si no tiene: no está en la lista)."""
+
+    producto = ProductoSerializer(source="*", read_only=True)
+    precio = serializers.DecimalField(
+        source="precio_en_lista", max_digits=12, decimal_places=2, read_only=True
+    )
+
+
+class PreciosFiltroSerializer(serializers.Serializer):
+    """Query params del listado de precios de una lista."""
+
+    search = serializers.CharField(
+        required=False, help_text="Busca en nombre o código del producto"
+    )
+    con_precio = serializers.BooleanField(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="true: solo los que tienen precio; false: solo los que no tienen.",
+    )
+
+
+class PrecioField(serializers.DecimalField):
+    """Precio > 0 con hasta 2 decimales. Vacío o null significa "sin precio"."""
+
+    def __init__(self, **kwargs):
+        super().__init__(
+            max_digits=12,
+            decimal_places=2,
+            allow_null=True,
+            error_messages={
+                "invalid": "Ingresá un precio válido.",
+                "max_digits": "El precio es demasiado grande.",
+                "max_whole_digits": "El precio es demasiado grande.",
+                "max_decimal_places": "El precio puede tener hasta 2 decimales.",
+            },
+            **kwargs,
+        )
+
+    def validate_empty_values(self, data):
+        if isinstance(data, str) and not data.strip():
+            return (True, None)
+        return super().validate_empty_values(data)
+
+    def to_internal_value(self, data):
+        valor = super().to_internal_value(data)
+        if valor <= 0:
+            raise serializers.ValidationError("El precio tiene que ser mayor a 0.")
+        return valor
+
+
+class PrecioItemSerializer(serializers.Serializer):
+    producto = serializers.IntegerField(min_value=1, help_text="Id del producto")
+    precio = PrecioField(help_text='Por ejemplo "38500.00". Vacío o null quita el producto.')
+
+
+class GuardarPreciosSerializer(serializers.Serializer):
+    """Body de la edición de varios precios a la vez.
+
+    Si algún ítem es inválido no se guarda ninguno, y el error dice cuál falló: trae
+    `precios` con los errores por posición del ítem en el pedido (empezando en 0), solo
+    de los que fallaron. Por ejemplo, si falla el tercero:
+    `{"precios": {"2": {"precio": ["El precio tiene que ser mayor a 0."]}}}`.
+    """
+
+    precios = PrecioItemSerializer(many=True, allow_empty=False, max_length=1000)
+
+    def validate_precios(self, items):
+        ids = {item["producto"] for item in items}
+        existentes = selectors.ids_de_productos_existentes(ids)
+        errores, vistos = {}, set()
+        for indice, item in enumerate(items):
+            if item["producto"] not in existentes:
+                errores[indice] = {"producto": ["El producto no existe."]}
+            elif item["producto"] in vistos:
+                errores[indice] = {"producto": ["El producto está repetido en el pedido."]}
+            vistos.add(item["producto"])
+        if errores:
+            raise serializers.ValidationError(errores)
+        return items

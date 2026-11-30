@@ -14,6 +14,7 @@ api_v1 = [
     path("zonas/", include("apps.clientes.urls_zonas")),
     path("categorias/", include("apps.catalogo.urls_categorias")),
     path("productos/", include("apps.catalogo.urls_productos")),
+    path("listas-precios/", include("apps.catalogo.urls_listas_precios")),
     path("catalogo/", include("apps.catalogo.urls")),
     path("pedidos/", include("apps.pedidos.urls")),
 ]

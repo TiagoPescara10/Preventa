@@ -4,12 +4,15 @@ Las reglas lanzan core.exceptions.ReglaDeNegocioError (400) o ConflictoError (40
 Es la capa más testeada (tests/test_services.py).
 """
 
+from decimal import Decimal
+
 from django.db import transaction
+from django.utils import timezone
 
 from core.exceptions import ConflictoError, ReglaDeNegocioError
 
 from . import selectors
-from .models import Categoria, Producto
+from .models import Categoria, ListaPrecios, Precio, Producto
 
 CODIGO_BAJA_LOGICA = "RN-09"
 
@@ -159,3 +162,88 @@ def activar_producto(*, producto: Producto) -> Producto:
         )
     producto.activar()
     return producto
+
+
+# --- listas de precios ----------------------------------------------------------
+
+
+@transaction.atomic
+def crear_lista_precios(*, nombre: str) -> ListaPrecios:
+    return ListaPrecios.objects.create(nombre=nombre.strip())
+
+
+@transaction.atomic
+def editar_lista_precios(*, lista: ListaPrecios, nombre: str | None = None) -> ListaPrecios:
+    """Edición parcial: solo cambia los campos recibidos."""
+    if nombre is not None:
+        lista.nombre = nombre.strip()
+        lista.save(update_fields=["nombre", "actualizado_en"])
+    return lista
+
+
+@transaction.atomic
+def desactivar_lista_precios(*, lista: ListaPrecios) -> ListaPrecios:
+    """Baja lógica (RN-09). Idempotente.
+
+    No se puede desactivar una lista asignada a clientes activos (409).
+    """
+    if not lista.activo:
+        return lista
+    clientes_activos = selectors.contar_clientes_activos_de_lista(lista)
+    if clientes_activos:
+        raise ConflictoError(
+            CODIGO_BAJA_LOGICA,
+            f"No se puede desactivar la lista {lista.nombre}: está asignada a "
+            f"{clientes_activos} cliente(s) activo(s). Asignales otra lista o desactivalos "
+            "primero.",
+        )
+    lista.desactivar()
+    return lista
+
+
+@transaction.atomic
+def activar_lista_precios(*, lista: ListaPrecios) -> ListaPrecios:
+    """Deshace la baja lógica. Idempotente."""
+    if not lista.activo:
+        lista.activar()
+    return lista
+
+
+def error_lista_asignable(lista: ListaPrecios) -> str | None:
+    """RN-09: una lista inactiva no se asigna a un cliente. Mensaje de error o None."""
+    if not lista.activo:
+        return f"La lista de precios {lista.nombre} está inactiva: elegí una lista activa."
+    return None
+
+
+@transaction.atomic
+def guardar_precios(
+    *, lista: ListaPrecios, precios: list[tuple[int, Decimal | None]]
+) -> tuple[int, int]:
+    """Carga, cambia o quita varios precios de una lista en una sola transacción.
+
+    `precios` son pares (id de producto, precio). Un precio None quita el producto de la
+    lista. El formato de cada ítem (producto existente, sin repetidos, precio > 0) lo
+    valida el serializer antes de llamar acá, y la base lo respalda: si algo falla,
+    no se guarda ningún cambio. Devuelve (guardados, quitados).
+    """
+    quitar = [producto_id for producto_id, precio in precios if precio is None]
+    poner = {producto_id: precio for producto_id, precio in precios if precio is not None}
+
+    quitados, _ = Precio.objects.filter(lista=lista, producto_id__in=quitar).delete()
+
+    existentes = {
+        p.producto_id: p
+        for p in Precio.objects.select_for_update().filter(lista=lista, producto_id__in=poner)
+    }
+    ahora = timezone.now()  # bulk_update no aplica auto_now
+    for producto_id, precio in existentes.items():
+        precio.precio = poner[producto_id]
+        precio.actualizado_en = ahora
+    Precio.objects.bulk_update(existentes.values(), ["precio", "actualizado_en"])
+    Precio.objects.bulk_create(
+        Precio(lista=lista, producto_id=producto_id, precio=precio)
+        for producto_id, precio in poner.items()
+        if producto_id not in existentes
+    )
+    return len(poner), quitados
