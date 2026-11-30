@@ -1,13 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
-import { type FieldValues, type Path, useForm, type UseFormSetError } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 
-import { Button } from '../../components/ui/Button'
+import { AccionesFormulario } from '../../components/ui/AccionesFormulario'
+import { AlertaError } from '../../components/ui/AlertaError'
 import { Campo } from '../../components/ui/Campo'
 import { estiloControl } from '../../components/ui/estilos'
 import { Modal } from '../../components/ui/Modal'
-import { Spinner } from '../../components/ui/Spinner'
-import { MENSAJES, traducirError } from '../../lib/errores'
+import { aplicarErrorDelBackend } from '../../lib/formularios'
 import { ETIQUETA_ROL, ROLES } from '../../lib/roles'
 import {
   type UsuarioCrearForm,
@@ -18,64 +18,6 @@ import {
 import type { Rol, UsuarioAdmin } from '../../types/usuario'
 import { mensajeParaUsuario } from './mensajes'
 import { useCrearUsuario, useEditarUsuario } from './queries'
-
-/**
- * Pasa los errores por campo de un 400 a React Hook Form y devuelve el mensaje
- * general (non_field_errors, regla RN, red...) para mostrar debajo del formulario.
- */
-function aplicarErrorDelBackend<T extends FieldValues>(
-  error: unknown,
-  campos: readonly Path<T>[],
-  setError: UseFormSetError<T>,
-): string | null {
-  const traducido = traducirError(error)
-  const otrosErrores: string[] = []
-  for (const [campo, mensajes] of Object.entries(traducido.campos ?? {})) {
-    if ((campos as readonly string[]).includes(campo)) {
-      setError(campo as Path<T>, { message: mensajes.join(' ') })
-    } else {
-      otrosErrores.push(...mensajes)
-    }
-  }
-  if (otrosErrores.length) return otrosErrores.join(' ')
-  // Si todos los errores quedaron debajo de su campo, no hace falta un mensaje general.
-  if (traducido.campos && traducido.mensaje === MENSAJES.datosInvalidos) return null
-  return mensajeParaUsuario(traducido)
-}
-
-function ErrorGeneral({ mensaje }: { mensaje: string | null }) {
-  if (!mensaje) return null
-  return (
-    <p
-      role="alert"
-      className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200"
-    >
-      {mensaje}
-    </p>
-  )
-}
-
-function Acciones({
-  enviando,
-  onCancelar,
-  texto,
-}: {
-  enviando: boolean
-  onCancelar: () => void
-  texto: string
-}) {
-  return (
-    <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-      <Button variante="secundario" onClick={onCancelar} disabled={enviando}>
-        Cancelar
-      </Button>
-      <Button type="submit" disabled={enviando} className="flex items-center justify-center gap-2">
-        {enviando && <Spinner />}
-        {enviando ? 'Guardando…' : texto}
-      </Button>
-    </div>
-  )
-}
 
 function SelectRol({
   props,
@@ -117,7 +59,12 @@ export function ModalCrearUsuario({ onCerrar }: { onCerrar: () => void }) {
       onSuccess: onCerrar,
       onError: (error) =>
         setErrorGeneral(
-          aplicarErrorDelBackend(error, ['email', 'nombre', 'rol', 'password'], setError),
+          aplicarErrorDelBackend(
+            error,
+            ['email', 'nombre', 'rol', 'password'],
+            setError,
+            mensajeParaUsuario,
+          ),
         ),
     })
   })
@@ -160,8 +107,12 @@ export function ModalCrearUsuario({ onCerrar }: { onCerrar: () => void }) {
             />
           )}
         </Campo>
-        <ErrorGeneral mensaje={errorGeneral} />
-        <Acciones enviando={crear.isPending} onCancelar={onCerrar} texto="Crear usuario" />
+        <AlertaError mensaje={errorGeneral} />
+        <AccionesFormulario
+          enviando={crear.isPending}
+          onCancelar={onCerrar}
+          texto="Crear usuario"
+        />
       </form>
     </Modal>
   )
@@ -193,7 +144,9 @@ export function ModalEditarUsuario({
       {
         onSuccess: onCerrar,
         onError: (error) =>
-          setErrorGeneral(aplicarErrorDelBackend(error, ['nombre', 'rol'], setError)),
+          setErrorGeneral(
+            aplicarErrorDelBackend(error, ['nombre', 'rol'], setError, mensajeParaUsuario),
+          ),
       },
     )
   })
@@ -220,8 +173,12 @@ export function ModalEditarUsuario({
         <Campo id="usuario-rol" label="Rol" error={errors.rol?.message}>
           {(props) => <SelectRol props={props} registro={register('rol')} conVacio={false} />}
         </Campo>
-        <ErrorGeneral mensaje={errorGeneral} />
-        <Acciones enviando={editar.isPending} onCancelar={onCerrar} texto="Guardar cambios" />
+        <AlertaError mensaje={errorGeneral} />
+        <AccionesFormulario
+          enviando={editar.isPending}
+          onCancelar={onCerrar}
+          texto="Guardar cambios"
+        />
       </form>
     </Modal>
   )

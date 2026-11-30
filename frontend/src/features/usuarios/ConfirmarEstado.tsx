@@ -1,8 +1,6 @@
 import { useState } from 'react'
 
-import { Button } from '../../components/ui/Button'
-import { Modal } from '../../components/ui/Modal'
-import { Spinner } from '../../components/ui/Spinner'
+import { DialogoConfirmacion } from '../../components/ui/DialogoConfirmacion'
 import { traducirError } from '../../lib/errores'
 import type { UsuarioAdmin } from '../../types/usuario'
 import { mensajeParaUsuario } from './mensajes'
@@ -28,50 +26,29 @@ export function ConfirmarEstado({
     )
   }
 
+  const quien = (
+    <>
+      <strong className="font-medium text-slate-900">{usuario.nombre}</strong> ({usuario.email})
+    </>
+  )
+
   return (
-    <Modal
+    <DialogoConfirmacion
       titulo={desactivar ? 'Desactivar usuario' : 'Activar usuario'}
+      textoConfirmar={desactivar ? 'Desactivar' : 'Activar'}
+      variante={desactivar ? 'peligro' : 'primario'}
+      pendiente={cambiar.isPending}
+      error={error}
+      onConfirmar={confirmar}
       onCerrar={onCerrar}
-      bloqueado={cambiar.isPending}
     >
-      <p className="text-sm text-slate-700">
-        {desactivar ? (
-          <>
-            <strong className="font-medium text-slate-900">{usuario.nombre}</strong> (
-            {usuario.email}) no va a poder iniciar sesión. El usuario no se borra y lo podés volver
-            a activar.
-          </>
-        ) : (
-          <>
-            <strong className="font-medium text-slate-900">{usuario.nombre}</strong> (
-            {usuario.email}) va a poder iniciar sesión de nuevo.
-          </>
-        )}
-      </p>
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200"
-        >
-          {error}
+      {desactivar ? (
+        <p>
+          {quien} no va a poder iniciar sesión. El usuario no se borra y lo podés volver a activar.
         </p>
+      ) : (
+        <p>{quien} va a poder iniciar sesión de nuevo.</p>
       )}
-
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variante="secundario" onClick={onCerrar} disabled={cambiar.isPending}>
-          {error ? 'Cerrar' : 'Cancelar'}
-        </Button>
-        <Button
-          variante={desactivar ? 'peligro' : 'primario'}
-          onClick={confirmar}
-          disabled={cambiar.isPending}
-          className="flex items-center justify-center gap-2"
-        >
-          {cambiar.isPending && <Spinner />}
-          {desactivar ? 'Desactivar' : 'Activar'}
-        </Button>
-      </div>
-    </Modal>
+    </DialogoConfirmacion>
   )
 }
