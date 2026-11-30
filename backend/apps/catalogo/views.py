@@ -23,6 +23,7 @@ from .serializers import (
     CategoriaResumenSerializer,
     CategoriaSerializer,
     GuardarPreciosSerializer,
+    ListaDelCatalogoSerializer,
     ListaPreciosEscrituraSerializer,
     ListaPreciosFiltroSerializer,
     ListaPreciosSerializer,
@@ -270,8 +271,8 @@ class CatalogoViewSet(viewsets.GenericViewSet):
     """Catálogo para armar pedidos (HU-08): productos que se pueden pedir con su precio.
 
     Lo ven los tres roles (solo lectura). El CLIENTE ve siempre la lista de su comercio
-    y solo si hay stock; ADMIN y OPERADOR eligen la lista con `?lista=` y ven la
-    cantidad en stock (RN-05, RN-12).
+    y solo si hay stock; ADMIN y OPERADOR eligen la lista con `?lista=` (las opciones
+    salen de /catalogo/listas/) y ven la cantidad en stock (RN-05, RN-12).
     """
 
     permission_classes = [(IsAdmin | IsOperador | IsCliente) & SoloLectura]
@@ -312,6 +313,23 @@ class CatalogoViewSet(viewsets.GenericViewSet):
         lista = services.lista_del_catalogo(usuario=request.user, lista=f.get("lista"))
         categorias = selectors.categorias_del_catalogo(lista)
         return Response(CategoriaResumenSerializer(categorias, many=True).data)
+
+    @extend_schema(responses=ListaDelCatalogoSerializer(many=True))
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def listas(self, request):
+        """Listas de precios para elegir con cuál ver el catálogo (solo ADMIN y OPERADOR).
+
+        Es solo lectura: el ABM de listas (/listas-precios/) sigue siendo solo ADMIN.
+        """
+        return Response(
+            ListaDelCatalogoSerializer(selectors.listar_listas_precios(), many=True).data
+        )
+
+    def get_permissions(self):
+        if self.action == "listas":
+            # El CLIENTE no elige lista: siempre ve la de su comercio.
+            return [((IsAdmin | IsOperador) & SoloLectura)()]
+        return super().get_permissions()
 
     def _es_cliente(self):
         return self.request.user.rol == Rol.CLIENTE
