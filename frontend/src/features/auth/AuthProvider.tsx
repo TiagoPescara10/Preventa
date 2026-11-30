@@ -80,9 +80,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient])
 
+  const actualizarUsuario = useCallback((datos: Usuario) => {
+    setEstado((previo) => {
+      if (previo.usuario?.id !== datos.id) return previo
+      const { id, email, nombre, rol } = datos
+      return { ...previo, usuario: { id, email, nombre, rol } }
+    })
+  }, [])
+
   const valor = useMemo<AuthContextValue>(
-    () => ({ ...estado, login, logout }),
-    [estado, login, logout],
+    () => ({ ...estado, login, logout, actualizarUsuario }),
+    [estado, login, logout, actualizarUsuario],
   )
 
   return <AuthContext value={valor}>{children}</AuthContext>

@@ -13,6 +13,11 @@ export interface AuthContextValue {
   motivoSinSesion: MotivoSinSesion
   login: (email: string, password: string) => Promise<Usuario>
   logout: () => Promise<void>
+  /**
+   * Actualiza los datos del usuario de la sesión (por ejemplo, cuando se edita a sí mismo
+   * desde Usuarios). Ignora cualquier usuario que no sea el de la sesión.
+   */
+  actualizarUsuario: (datos: Usuario) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

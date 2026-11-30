@@ -3,8 +3,9 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 
 import { BotonCerrarSesion } from '../features/auth/BotonCerrarSesion'
 import { useAuth } from '../hooks/useAuth'
+import { ETIQUETA_ROL } from '../lib/roles'
 import type { Rol } from '../types/usuario'
-import { ETIQUETA_ROL, menuDe } from './navegacion'
+import { menuDe } from './navegacion'
 
 const ID_MENU_MOVIL = 'menu-movil'
 
