@@ -1,6 +1,6 @@
 """Consultas de lectura reutilizables para catalogo (filtros por rol, zona, fecha...)."""
 
-from django.db.models import OuterRef, Q, QuerySet, Subquery
+from django.db.models import F, OuterRef, Q, QuerySet, Subquery
 
 from .models import Categoria, ListaPrecios, Precio, Producto
 
@@ -100,3 +100,35 @@ def precios_de_lista(
 def ids_de_productos_existentes(ids: set[int]) -> set[int]:
     """De `ids`, los que corresponden a productos existentes (una sola consulta)."""
     return set(Producto.objects.filter(pk__in=ids).values_list("pk", flat=True))
+
+
+# --- catálogo (HU-08) -----------------------------------------------------------
+
+
+def catalogo(
+    lista: ListaPrecios,
+    *,
+    busqueda: str | None = None,
+    categoria_id: int | None = None,
+    solo_con_stock: bool = False,
+) -> QuerySet[Producto]:
+    """Productos que se pueden pedir con `lista` (RN-05, RN-09).
+
+    Solo productos activos, de categoría activa y con precio en la lista. Cada uno trae
+    `precio_en_lista`. `busqueda` busca en nombre o código; `solo_con_stock` deja los
+    que tienen stock disponible.
+    """
+    productos = (
+        listar_productos(busqueda=busqueda, categoria_id=categoria_id, activo=True)
+        .filter(categoria__activo=True, precios__lista=lista)
+        .annotate(precio_en_lista=F("precios__precio"))
+    )
+    if solo_con_stock:
+        productos = productos.filter(stock_disponible__gt=0)
+    return productos
+
+
+def categorias_del_catalogo(lista: ListaPrecios) -> QuerySet[Categoria]:
+    """Categorías con al menos un producto visible en el catálogo de `lista`."""
+    visibles = catalogo(lista).values("categoria_id")
+    return Categoria.objects.filter(pk__in=visibles)

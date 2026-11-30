@@ -9,7 +9,8 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from core.exceptions import ConflictoError, ReglaDeNegocioError
+from apps.usuarios.models import Rol
+from core.exceptions import AccesoDenegadoError, ConflictoError, ReglaDeNegocioError
 
 from . import selectors
 from .models import Categoria, ListaPrecios, Precio, Producto
@@ -247,3 +248,36 @@ def guardar_precios(
         if producto_id not in existentes
     )
     return len(poner), quitados
+
+
+# --- catálogo (HU-08) -----------------------------------------------------------
+
+
+def lista_del_catalogo(*, usuario, lista: ListaPrecios | None = None) -> ListaPrecios:
+    """Lista de precios con la que `usuario` ve el catálogo (RN-05, RN-12).
+
+    - CLIENTE: siempre la de su comercio; `lista` se ignora (no puede ver otra).
+      Si su comercio o su lista están inactivos da 403 (RN-09): un comercio dado de
+      baja no ve precios ni pide.
+    - ADMIN y OPERADOR: la `lista` elegida, activa o no. El serializer ya exige que
+      venga y que exista.
+    """
+    if usuario.rol != Rol.CLIENTE:
+        if lista is None:  # el serializer de filtros lo impide; defensa
+            raise ReglaDeNegocioError("RN-05", "Elegí una lista de precios.")
+        return lista
+
+    comercio = usuario.cliente
+    if not comercio.activo:
+        raise AccesoDenegadoError(
+            CODIGO_BAJA_LOGICA,
+            f"Tu comercio {comercio.nombre_fantasia} está inactivo: no podés ver el catálogo "
+            "ni hacer pedidos. Comunicate con la distribuidora.",
+        )
+    if not comercio.lista_precios.activo:
+        raise AccesoDenegadoError(
+            CODIGO_BAJA_LOGICA,
+            "Tu lista de precios está inactiva: no podés ver el catálogo ni hacer pedidos. "
+            "Comunicate con la distribuidora.",
+        )
+    return comercio.lista_precios

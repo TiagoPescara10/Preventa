@@ -277,3 +277,69 @@ class GuardarPreciosSerializer(serializers.Serializer):
         if errores:
             raise serializers.ValidationError(errores)
         return items
+
+
+# --- catálogo (HU-08) -----------------------------------------------------------
+
+
+class CatalogoFiltroSerializer(serializers.Serializer):
+    """Query params del catálogo y de sus categorías.
+
+    `lista` es obligatoria para ADMIN y OPERADOR. Para el CLIENTE no existe: se usa la
+    de su comercio y lo que mande se ignora. Pasar `context={"elige_lista": bool}`.
+    `solo_lista=True` deja solo `lista` (endpoint de categorías).
+    """
+
+    lista = serializers.PrimaryKeyRelatedField(
+        queryset=ListaPrecios.objects.all(),
+        help_text="Id de la lista de precios. Obligatorio para ADMIN y OPERADOR; el "
+        "CLIENTE siempre ve la de su comercio.",
+        error_messages={
+            "required": "Elegí una lista de precios.",
+            "null": "Elegí una lista de precios.",
+            "does_not_exist": "La lista de precios elegida no existe.",
+            "incorrect_type": "La lista de precios elegida no existe.",
+        },
+    )
+    search = serializers.CharField(required=False, help_text="Busca en nombre o código")
+    categoria = serializers.IntegerField(
+        required=False, min_value=1, help_text="Id de la categoría"
+    )
+    con_stock = serializers.BooleanField(
+        required=False, default=False, help_text="true: solo productos con stock disponible"
+    )
+
+    def __init__(self, *args, solo_lista=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.context.get("elige_lista", True):
+            self.fields.pop("lista")
+        if solo_lista:
+            for nombre in ("search", "categoria", "con_stock"):
+                self.fields.pop(nombre)
+
+
+class CatalogoItemSerializer(serializers.ModelSerializer):
+    """Un producto del catálogo para el CLIENTE: precio de su lista y si hay stock, sin
+    la cantidad."""
+
+    categoria = CategoriaResumenSerializer(read_only=True)
+    precio = serializers.DecimalField(
+        source="precio_en_lista", max_digits=12, decimal_places=2, read_only=True
+    )
+    hay_stock = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Producto
+        fields = ["id", "codigo", "nombre", "presentacion", "categoria", "precio", "hay_stock"]
+        read_only_fields = fields
+
+    def get_hay_stock(self, producto) -> bool:
+        return producto.stock_disponible > 0
+
+
+class CatalogoItemConStockSerializer(CatalogoItemSerializer):
+    """Un producto del catálogo para ADMIN y OPERADOR: además, la cantidad en stock."""
+
+    class Meta(CatalogoItemSerializer.Meta):
+        fields = [*CatalogoItemSerializer.Meta.fields, "stock_disponible"]
+        read_only_fields = fields

@@ -116,7 +116,7 @@ Un pedido nace CONFIRMADO y solo avanza hacia la derecha. Cancelado, Entregado y
 
 ## Reglas de negocio
 
-Cada regla tiene un código que se usa en issues, commits y nombres de tests (`test_rn01_...`). Se implementan en `services.py` y se responden con errores claros: `400` para datos inválidos y `409` para conflictos con el estado actual.
+Cada regla tiene un código que se usa en issues, commits y nombres de tests (`test_rn01_...`). Se implementan en `services.py` y se responden con errores claros con el formato `{codigo, detalle}`: `400` para datos inválidos, `409` para conflictos con el estado actual y `403` cuando una regla impide el acceso (por ejemplo RN-09: un comercio inactivo no puede ver el catálogo ni crear pedidos).
 
 Supuestos comunes: la hora de referencia es la de Córdoba (`America/Argentina/Cordoba`) y los feriados quedan fuera del MVP.
 

@@ -284,6 +284,29 @@ MATRIZ = [
         args=_lista,
         body=lambda ctx: {"precios": [{"producto": ctx.producto.pk, "precio": "1500.00"}]},
     ),
+    # --- Ver catálogo con precios: Admin y Operador cualquier lista; Cliente solo la suya ---
+    # (el Cliente manda ?lista= de otra lista y se ignora: ve la de su comercio)
+    Fila(
+        "ver catálogo con precios",
+        "get",
+        "catalogo-list",
+        todos_autenticados(),
+        body=lambda ctx: {"lista": ctx.lista.pk},
+    ),
+    Fila(
+        "ver categorías del catálogo",
+        "get",
+        "catalogo-categorias",
+        todos_autenticados(),
+        body=lambda ctx: {"lista": ctx.lista.pk},
+    ),
+    Fila(
+        "escribir en el catálogo (es solo lectura)",
+        "post",
+        "catalogo-list",
+        esperado(403, 403, 403),
+        body=lambda ctx: {"nombre": "x"},
+    ),
 ]
 
 # Rutas que a propósito no requieren autenticación.
