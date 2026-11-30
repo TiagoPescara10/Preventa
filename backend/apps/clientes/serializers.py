@@ -3,10 +3,14 @@
 Acá no van reglas de negocio.
 """
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from core.validators import normalizar_cuit
+
 from . import selectors
-from .models import DiaSemana, Zona
+from .models import Cliente, DiaSemana, Zona
+from .services import error_zona_asignable
 
 
 class ZonaSerializer(serializers.ModelSerializer):
@@ -62,4 +66,98 @@ class ZonaEscrituraSerializer(serializers.Serializer):
 class ZonaFiltroSerializer(serializers.Serializer):
     """Query params del endpoint de listado."""
 
+    activo = serializers.BooleanField(required=False, allow_null=True, default=None)
+
+
+# --- clientes -------------------------------------------------------------------
+
+
+class ZonaResumenSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Zona
+        fields = ["id", "nombre"]
+        read_only_fields = fields
+
+
+class ClienteSerializer(serializers.ModelSerializer):
+    """Salida de los endpoints de clientes."""
+
+    zona = ZonaResumenSerializer(read_only=True)
+
+    class Meta:
+        model = Cliente
+        fields = [
+            "id",
+            "razon_social",
+            "nombre_fantasia",
+            "cuit",
+            "direccion",
+            "localidad",
+            "telefono",
+            "zona",
+            "activo",
+            "creado_en",
+            "actualizado_en",
+        ]
+        read_only_fields = fields
+
+
+class ClienteResumenSerializer(serializers.ModelSerializer):
+    """Comercio dentro de otro recurso (usuario, /me)."""
+
+    zona = ZonaResumenSerializer(read_only=True)
+
+    class Meta:
+        model = Cliente
+        fields = ["id", "nombre_fantasia", "zona"]
+        read_only_fields = fields
+
+
+class ClienteEscrituraSerializer(serializers.Serializer):
+    """Body de alta (todos los campos) y de edición (PATCH, campos opcionales).
+
+    Para editar, pasar el cliente en `context["cliente"]` así su propio CUIT no cuenta
+    como repetido y puede conservar su zona aunque esté inactiva.
+    """
+
+    razon_social = serializers.CharField(max_length=150)
+    nombre_fantasia = serializers.CharField(max_length=150)
+    cuit = serializers.CharField(
+        max_length=20, help_text="Con o sin guiones. Se guarda como XX-XXXXXXXX-X."
+    )
+    direccion = serializers.CharField(max_length=200)
+    localidad = serializers.CharField(max_length=100)
+    telefono = serializers.CharField(max_length=30)
+    zona = serializers.PrimaryKeyRelatedField(
+        queryset=Zona.objects.all(),
+        error_messages={"does_not_exist": "La zona elegida no existe."},
+    )
+
+    def validate_cuit(self, value):
+        try:
+            cuit = normalizar_cuit(value)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(list(e.messages)) from e
+        cliente = self.context.get("cliente")
+        if selectors.cuit_en_uso(cuit, excluir_id=cliente.pk if cliente else None):
+            raise serializers.ValidationError("Ya existe un cliente con este CUIT.")
+        return cuit
+
+    def validate_zona(self, zona):
+        cliente = self.context.get("cliente")
+        if cliente and cliente.zona_id == zona.pk:
+            return zona
+        error = error_zona_asignable(zona)
+        if error:
+            raise serializers.ValidationError(error)
+        return zona
+
+
+class ClienteFiltroSerializer(serializers.Serializer):
+    """Query params del endpoint de listado."""
+
+    search = serializers.CharField(
+        required=False, help_text="Busca en razón social, nombre de fantasía o CUIT"
+    )
+    zona = serializers.IntegerField(required=False, min_value=1, help_text="Id de la zona")
     activo = serializers.BooleanField(required=False, allow_null=True, default=None)

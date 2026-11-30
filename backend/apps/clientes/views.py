@@ -12,7 +12,15 @@ from rest_framework.response import Response
 from core.permissions import IsAdmin, IsOperador, SoloLectura
 
 from . import selectors, services
-from .serializers import ZonaEscrituraSerializer, ZonaFiltroSerializer, ZonaSerializer
+from .permissions import ClienteVeSoloElSuyo
+from .serializers import (
+    ClienteEscrituraSerializer,
+    ClienteFiltroSerializer,
+    ClienteSerializer,
+    ZonaEscrituraSerializer,
+    ZonaFiltroSerializer,
+    ZonaSerializer,
+)
 
 
 @extend_schema_view(
@@ -69,3 +77,65 @@ class ZonaViewSet(viewsets.GenericViewSet):
 
     def _get_zona(self, pk):
         return get_object_or_404(selectors.listar_zonas(), pk=pk)
+
+
+@extend_schema_view(
+    list=extend_schema(parameters=[ClienteFiltroSerializer]),
+    create=extend_schema(request=ClienteEscrituraSerializer, responses={201: ClienteSerializer}),
+    partial_update=extend_schema(request=ClienteEscrituraSerializer),
+    desactivar=extend_schema(request=None),
+    activar=extend_schema(request=None),
+)
+class ClienteViewSet(viewsets.GenericViewSet):
+    """Clientes (comercios): listar, crear, detalle, editar, activar/desactivar.
+
+    Escritura solo ADMIN; OPERADOR solo lectura; un CLIENTE solo ve el detalle de su
+    comercio y uno ajeno le da 404 (RN-12). Sin DELETE: se desactivan (RN-09).
+    """
+
+    permission_classes = [IsAdmin | (IsOperador & SoloLectura) | ClienteVeSoloElSuyo]
+    serializer_class = ClienteSerializer
+    queryset = selectors.listar_clientes()
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def list(self, request):
+        filtros = ClienteFiltroSerializer(data=request.query_params.dict())
+        filtros.is_valid(raise_exception=True)
+        f = filtros.validated_data
+        clientes = selectors.listar_clientes(
+            busqueda=f.get("search"), zona_id=f.get("zona"), activo=f.get("activo")
+        )
+        page = self.paginate_queryset(clientes)
+        return self.get_paginated_response(ClienteSerializer(page, many=True).data)
+
+    def create(self, request):
+        entrada = ClienteEscrituraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        cliente = services.crear_cliente(**entrada.validated_data)
+        return Response(ClienteSerializer(cliente).data, status=status.HTTP_201_CREATED)
+
+    def retrieve(self, request, pk=None):
+        return Response(ClienteSerializer(self._get_cliente(pk)).data)
+
+    def partial_update(self, request, pk=None):
+        cliente = self._get_cliente(pk)
+        entrada = ClienteEscrituraSerializer(
+            data=request.data, partial=True, context={"cliente": cliente}
+        )
+        entrada.is_valid(raise_exception=True)
+        cliente = services.editar_cliente(cliente=cliente, **entrada.validated_data)
+        return Response(ClienteSerializer(cliente).data)
+
+    @action(detail=True, methods=["post"])
+    def desactivar(self, request, pk=None):
+        cliente = services.desactivar_cliente(cliente=self._get_cliente(pk))
+        return Response(ClienteSerializer(cliente).data)
+
+    @action(detail=True, methods=["post"])
+    def activar(self, request, pk=None):
+        cliente = services.activar_cliente(cliente=self._get_cliente(pk))
+        return Response(ClienteSerializer(cliente).data)
+
+    def _get_cliente(self, pk):
+        # RN-12: un CLIENTE solo encuentra su comercio; cualquier otro da 404.
+        return get_object_or_404(selectors.clientes_visibles_para(self.request.user), pk=pk)
