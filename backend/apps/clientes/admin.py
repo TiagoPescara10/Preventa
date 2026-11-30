@@ -2,6 +2,8 @@
 
 from django.contrib import admin
 
+from apps.catalogo.models import ListaPrecios
+
 from .models import Cliente, Zona
 
 
@@ -17,10 +19,18 @@ class ZonaAdmin(admin.ModelAdmin):
 
 @admin.register(Cliente)
 class ClienteAdmin(admin.ModelAdmin):
-    list_display = ["nombre_fantasia", "razon_social", "cuit", "localidad", "zona", "activo"]
-    list_filter = ["activo", "zona"]
+    list_display = [
+        "nombre_fantasia",
+        "razon_social",
+        "cuit",
+        "localidad",
+        "zona",
+        "lista_precios",
+        "activo",
+    ]
+    list_filter = ["activo", "zona", "lista_precios"]
     search_fields = ["nombre_fantasia", "razon_social", "cuit"]
-    list_select_related = ["zona"]
+    list_select_related = ["zona", "lista_precios"]
     # Activar y desactivar solo pasa por la API, que aplica la RN-09.
     readonly_fields = ["activo"]
 
@@ -35,7 +45,9 @@ class ClienteAdmin(admin.ModelAdmin):
         return queryset, hay_duplicados
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        # RN-09: solo se ofrecen zonas activas.
+        # RN-09: solo se ofrecen zonas y listas de precios activas.
         if db_field.name == "zona":
             kwargs["queryset"] = Zona.objects.filter(activo=True)
+        if db_field.name == "lista_precios":
+            kwargs["queryset"] = ListaPrecios.objects.filter(activo=True)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)

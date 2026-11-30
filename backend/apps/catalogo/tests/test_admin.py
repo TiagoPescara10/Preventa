@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from apps.usuarios.models import Usuario
 
-from .factories import CategoriaFactory, ProductoFactory
+from .factories import CategoriaFactory, ListaPreciosFactory, PrecioFactory, ProductoFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -21,7 +21,11 @@ def admin_client(client):
 
 @pytest.mark.parametrize(
     ("factory", "vista"),
-    [(CategoriaFactory, "categoria"), (ProductoFactory, "producto")],
+    [
+        (CategoriaFactory, "categoria"),
+        (ProductoFactory, "producto"),
+        (ListaPreciosFactory, "listaprecios"),
+    ],
 )
 def test_el_admin_muestra_activo_como_solo_lectura(admin_client, factory, vista):
     objeto = factory()
@@ -78,3 +82,27 @@ def test_el_admin_solo_ofrece_categorias_activas(admin_client):
 
     opciones = response.context["adminform"].form.fields["categoria"].queryset
     assert list(opciones) == [activa]
+
+
+def test_el_admin_no_puede_desactivar_una_lista_de_precios(admin_client):
+    # RN-09: activar y desactivar solo pasa por la API (services.desactivar_lista_precios).
+    lista = ListaPreciosFactory(nombre="Minorista")
+
+    response = admin_client.post(
+        reverse("admin:catalogo_listaprecios_change", args=[lista.pk]),
+        {"nombre": "Minorista editada", "activo": ""},
+    )
+
+    assert response.status_code == 302
+    lista.refresh_from_db()
+    assert lista.nombre == "Minorista editada"
+    assert lista.activo
+
+
+def test_el_admin_lista_los_precios(admin_client):
+    precio = PrecioFactory()
+
+    response = admin_client.get(reverse("admin:catalogo_precio_changelist"))
+
+    assert response.status_code == 200
+    assert precio in response.context["cl"].result_list

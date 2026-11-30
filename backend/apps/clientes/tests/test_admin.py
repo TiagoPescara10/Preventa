@@ -3,6 +3,7 @@
 import pytest
 from django.urls import reverse
 
+from apps.catalogo.tests.factories import ListaPreciosFactory
 from apps.usuarios.models import Usuario
 
 from .factories import ClienteFactory, ZonaFactory
@@ -72,6 +73,7 @@ def test_el_admin_no_puede_desactivar_un_cliente(admin_client):
             "localidad": cliente.localidad,
             "telefono": cliente.telefono,
             "zona": cliente.zona_id,
+            "lista_precios": cliente.lista_precios_id,
             "activo": "",  # intento de desactivarlo
         },
     )
@@ -89,4 +91,14 @@ def test_el_admin_solo_ofrece_zonas_activas(admin_client):
     response = admin_client.get(reverse("admin:clientes_cliente_add"))
 
     opciones = response.context["adminform"].form.fields["zona"].queryset
+    assert list(opciones) == [activa]
+
+
+def test_el_admin_solo_ofrece_listas_de_precios_activas(admin_client):
+    activa = ListaPreciosFactory(nombre="Activa")
+    ListaPreciosFactory(nombre="Inactiva", activo=False)
+
+    response = admin_client.get(reverse("admin:clientes_cliente_add"))
+
+    opciones = response.context["adminform"].form.fields["lista_precios"].queryset
     assert list(opciones) == [activa]

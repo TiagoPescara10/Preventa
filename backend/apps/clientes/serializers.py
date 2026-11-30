@@ -6,6 +6,9 @@ Acá no van reglas de negocio.
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from apps.catalogo.models import ListaPrecios
+from apps.catalogo.serializers import ListaPreciosResumenSerializer
+from apps.catalogo.services import error_lista_asignable
 from core.validators import normalizar_cuit
 
 from . import selectors
@@ -83,6 +86,7 @@ class ClienteSerializer(serializers.ModelSerializer):
     """Salida de los endpoints de clientes."""
 
     zona = ZonaResumenSerializer(read_only=True)
+    lista_precios = ListaPreciosResumenSerializer(read_only=True)
 
     class Meta:
         model = Cliente
@@ -95,6 +99,7 @@ class ClienteSerializer(serializers.ModelSerializer):
             "localidad",
             "telefono",
             "zona",
+            "lista_precios",
             "activo",
             "creado_en",
             "actualizado_en",
@@ -117,7 +122,7 @@ class ClienteEscrituraSerializer(serializers.Serializer):
     """Body de alta (todos los campos) y de edición (PATCH, campos opcionales).
 
     Para editar, pasar el cliente en `context["cliente"]` así su propio CUIT no cuenta
-    como repetido y puede conservar su zona aunque esté inactiva.
+    como repetido y puede conservar su zona o su lista aunque estén inactivas.
     """
 
     razon_social = serializers.CharField(max_length=150)
@@ -131,6 +136,10 @@ class ClienteEscrituraSerializer(serializers.Serializer):
     zona = serializers.PrimaryKeyRelatedField(
         queryset=Zona.objects.all(),
         error_messages={"does_not_exist": "La zona elegida no existe."},
+    )
+    lista_precios = serializers.PrimaryKeyRelatedField(
+        queryset=ListaPrecios.objects.all(),
+        error_messages={"does_not_exist": "La lista de precios elegida no existe."},
     )
 
     def validate_cuit(self, value):
@@ -152,6 +161,15 @@ class ClienteEscrituraSerializer(serializers.Serializer):
             raise serializers.ValidationError(error)
         return zona
 
+    def validate_lista_precios(self, lista):
+        cliente = self.context.get("cliente")
+        if cliente and cliente.lista_precios_id == lista.pk:
+            return lista
+        error = error_lista_asignable(lista)
+        if error:
+            raise serializers.ValidationError(error)
+        return lista
+
 
 class ClienteFiltroSerializer(serializers.Serializer):
     """Query params del endpoint de listado."""
@@ -160,4 +178,7 @@ class ClienteFiltroSerializer(serializers.Serializer):
         required=False, help_text="Busca en razón social, nombre de fantasía o CUIT"
     )
     zona = serializers.IntegerField(required=False, min_value=1, help_text="Id de la zona")
+    lista_precios = serializers.IntegerField(
+        required=False, min_value=1, help_text="Id de la lista de precios"
+    )
     activo = serializers.BooleanField(required=False, allow_null=True, default=None)

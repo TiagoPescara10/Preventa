@@ -16,7 +16,11 @@ from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
-from apps.catalogo.tests.factories import CategoriaFactory, ProductoFactory
+from apps.catalogo.tests.factories import (
+    CategoriaFactory,
+    ListaPreciosFactory,
+    ProductoFactory,
+)
 from apps.clientes.tests.factories import ClienteFactory, ZonaFactory
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
@@ -60,6 +64,7 @@ class Contexto:
     cliente_ajeno: object
     categoria: object
     producto: object
+    lista: object  # lista de precios sin clientes asignados
 
 
 @dataclass
@@ -94,6 +99,10 @@ def _categoria(ctx):
 
 def _producto(ctx):
     return [ctx.producto.pk]
+
+
+def _lista(ctx):
+    return [ctx.lista.pk]
 
 
 MATRIZ = [
@@ -164,6 +173,7 @@ MATRIZ = [
             "localidad": "Villa María",
             "telefono": "0353 452-1234",
             "zona": ctx.zona.pk,
+            "lista_precios": ctx.lista.pk,
         },
     ),
     # RN-12: un Cliente ve su comercio; uno ajeno le da 404 para no revelar que existe.
@@ -239,6 +249,41 @@ MATRIZ = [
         args=_producto,
         body=lambda ctx: {"stock_disponible": 30},
     ),
+    # --- ABM de listas de precios y precios: solo Administrador ---
+    Fila("listar listas de precios", "get", "lista-precios-list", solo_admin()),
+    Fila(
+        "crear lista de precios",
+        "post",
+        "lista-precios-list",
+        solo_admin(201),
+        body=lambda ctx: {"nombre": "Lista Matriz"},
+    ),
+    Fila("ver lista de precios", "get", "lista-precios-detail", solo_admin(), args=_lista),
+    Fila(
+        "editar lista de precios",
+        "patch",
+        "lista-precios-detail",
+        solo_admin(),
+        args=_lista,
+        body=lambda ctx: {"nombre": "Lista Editada"},
+    ),
+    Fila(
+        "desactivar lista de precios",
+        "post",
+        "lista-precios-desactivar",
+        solo_admin(),
+        args=_lista,
+    ),
+    Fila("activar lista de precios", "post", "lista-precios-activar", solo_admin(), args=_lista),
+    Fila("ver precios de una lista", "get", "lista-precios-precios", solo_admin(), args=_lista),
+    Fila(
+        "guardar precios de una lista",
+        "patch",
+        "lista-precios-precios",
+        solo_admin(),
+        args=_lista,
+        body=lambda ctx: {"precios": [{"producto": ctx.producto.pk, "precio": "1500.00"}]},
+    ),
 ]
 
 # Rutas que a propósito no requieren autenticación.
@@ -262,6 +307,7 @@ def test_matriz_de_permisos(fila, rol):
         cliente_ajeno=ClienteFactory(),
         categoria=CategoriaFactory(),
         producto=ProductoFactory(),
+        lista=ListaPreciosFactory(),
     )
     api = APIClient()
     if rol != ANONIMO:

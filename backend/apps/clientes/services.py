@@ -9,6 +9,8 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from apps.catalogo.models import ListaPrecios
+from apps.catalogo.services import error_lista_asignable
 from core.exceptions import ConflictoError, ReglaDeNegocioError
 
 from . import selectors
@@ -114,6 +116,12 @@ def _validar_zona_asignable(zona: Zona) -> None:
         raise ReglaDeNegocioError(CODIGO_BAJA_LOGICA, error)
 
 
+def _validar_lista_asignable(lista: ListaPrecios) -> None:
+    error = error_lista_asignable(lista)
+    if error:
+        raise ReglaDeNegocioError(CODIGO_BAJA_LOGICA, error)
+
+
 @transaction.atomic
 def crear_cliente(
     *,
@@ -124,9 +132,14 @@ def crear_cliente(
     localidad: str,
     telefono: str,
     zona: Zona,
+    lista_precios: ListaPrecios,
 ) -> Cliente:
-    """Alta de un comercio. El CUIT llega validado y normalizado por el serializer."""
+    """Alta de un comercio. El CUIT llega validado y normalizado por el serializer.
+
+    La zona y la lista de precios tienen que estar activas (RN-09).
+    """
     _validar_zona_asignable(zona)
+    _validar_lista_asignable(lista_precios)
     return Cliente.objects.create(
         razon_social=razon_social,
         nombre_fantasia=nombre_fantasia,
@@ -135,15 +148,22 @@ def crear_cliente(
         localidad=localidad,
         telefono=telefono,
         zona=zona,
+        lista_precios=lista_precios,
     )
 
 
 @transaction.atomic
-def editar_cliente(*, cliente: Cliente, zona: Zona | None = None, **datos) -> Cliente:
-    """Edición parcial. Cambiar a una zona inactiva da 400 (RN-09).
+def editar_cliente(
+    *,
+    cliente: Cliente,
+    zona: Zona | None = None,
+    lista_precios: ListaPrecios | None = None,
+    **datos,
+) -> Cliente:
+    """Edición parcial. Cambiar a una zona o lista de precios inactiva da 400 (RN-09).
 
-    Si el cliente ya está en una zona inactiva (solo pasa si está inactivo), se pueden
-    editar los demás datos sin cambiarla.
+    Si el cliente ya tiene una zona o lista inactiva (solo pasa si está inactivo), se
+    pueden editar los demás datos sin cambiarla.
     """
     campos = [campo for campo in CLIENTE_EDITABLES if datos.get(campo) is not None]
     for campo in campos:
@@ -152,6 +172,10 @@ def editar_cliente(*, cliente: Cliente, zona: Zona | None = None, **datos) -> Cl
         _validar_zona_asignable(zona)
         cliente.zona = zona
         campos.append("zona")
+    if lista_precios is not None and lista_precios.pk != cliente.lista_precios_id:
+        _validar_lista_asignable(lista_precios)
+        cliente.lista_precios = lista_precios
+        campos.append("lista_precios")
     if campos:
         cliente.save(update_fields=[*campos, "actualizado_en"])
     return cliente
@@ -169,7 +193,8 @@ def desactivar_cliente(*, cliente: Cliente) -> Cliente:
 def activar_cliente(*, cliente: Cliente) -> Cliente:
     """Deshace la baja lógica. Idempotente.
 
-    Si su zona está inactiva da 409 (RN-09): una zona inactiva no tiene clientes activos.
+    Si su zona o su lista de precios está inactiva da 409 (RN-09): ninguna de las dos
+    puede tener clientes activos.
     """
     if cliente.activo:
         return cliente
@@ -178,6 +203,13 @@ def activar_cliente(*, cliente: Cliente) -> Cliente:
             CODIGO_BAJA_LOGICA,
             f"No se puede activar {cliente.nombre_fantasia}: su zona {cliente.zona.nombre} "
             "está inactiva. Activá la zona o pasá el cliente a otra zona primero.",
+        )
+    if not cliente.lista_precios.activo:
+        raise ConflictoError(
+            CODIGO_BAJA_LOGICA,
+            f"No se puede activar {cliente.nombre_fantasia}: su lista de precios "
+            f"{cliente.lista_precios.nombre} está inactiva. Activá la lista o asignale otra "
+            "primero.",
         )
     cliente.activar()
     return cliente
