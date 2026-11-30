@@ -4,6 +4,7 @@ import pytest
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 
+from apps.catalogo.tests.factories import ListaPreciosFactory
 from apps.clientes import selectors, services
 from apps.clientes.models import Cliente
 from apps.usuarios.models import Rol
@@ -15,7 +16,7 @@ from .factories import ClienteFactory, ZonaFactory
 pytestmark = pytest.mark.django_db
 
 
-def datos_cliente(zona, **extra):
+def datos_cliente(zona, lista=None, **extra):
     return {
         "razon_social": "Rosa Gómez S.R.L.",
         "nombre_fantasia": "Almacén Doña Rosa",
@@ -24,6 +25,7 @@ def datos_cliente(zona, **extra):
         "localidad": "Villa María",
         "telefono": "0353 452-1234",
         "zona": zona,
+        "lista_precios": lista or ListaPreciosFactory(),
         **extra,
     }
 
@@ -209,3 +211,92 @@ def test_cuit_en_uso_excluye_al_propio_cliente():
     assert selectors.cuit_en_uso("30-71234567-1")
     assert not selectors.cuit_en_uso("30-71234567-1", excluir_id=cliente.pk)
     assert not selectors.cuit_en_uso("20-12345678-6")
+
+
+# --- lista de precios (HU-07, RN-05 y RN-09) ------------------------------------
+
+
+def test_crear_cliente_con_su_lista_de_precios():
+    lista = ListaPreciosFactory(nombre="Minorista")
+
+    cliente = services.crear_cliente(**datos_cliente(ZonaFactory(), lista))
+
+    cliente.refresh_from_db()
+    assert cliente.lista_precios == lista
+
+
+def test_rn09_no_se_puede_crear_un_cliente_con_una_lista_inactiva():
+    lista = ListaPreciosFactory(nombre="Mayorista", activo=False)
+
+    with pytest.raises(ReglaDeNegocioError) as exc:
+        services.crear_cliente(**datos_cliente(ZonaFactory(), lista))
+
+    assert exc.value.codigo == "RN-09"
+    assert exc.value.status_code == 400
+    assert "Mayorista está inactiva" in exc.value.detalle
+    assert not Cliente.objects.exists()
+
+
+def test_editar_cliente_cambia_de_lista():
+    cliente = ClienteFactory()
+    otra = ListaPreciosFactory()
+
+    services.editar_cliente(cliente=cliente, lista_precios=otra)
+
+    cliente.refresh_from_db()
+    assert cliente.lista_precios == otra
+
+
+def test_rn09_no_se_puede_pasar_un_cliente_a_una_lista_inactiva():
+    cliente = ClienteFactory()
+    original = cliente.lista_precios
+
+    with pytest.raises(ReglaDeNegocioError) as exc:
+        services.editar_cliente(cliente=cliente, lista_precios=ListaPreciosFactory(activo=False))
+
+    assert exc.value.codigo == "RN-09"
+    cliente.refresh_from_db()
+    assert cliente.lista_precios == original
+
+
+def test_un_cliente_con_lista_inactiva_puede_editar_otros_datos_sin_cambiarla():
+    lista = ListaPreciosFactory()
+    cliente = ClienteFactory(lista_precios=lista, activo=False)
+    lista.desactivar()
+
+    services.editar_cliente(cliente=cliente, lista_precios=lista, telefono="351 000-0000")
+
+    cliente.refresh_from_db()
+    assert cliente.telefono == "351 000-0000"
+
+
+def test_rn09_no_se_activa_un_cliente_con_lista_inactiva():
+    lista = ListaPreciosFactory(nombre="Mayorista")
+    cliente = ClienteFactory(lista_precios=lista, nombre_fantasia="Kiosco Pepe", activo=False)
+    lista.desactivar()
+
+    with pytest.raises(ConflictoError) as exc:
+        services.activar_cliente(cliente=cliente)
+
+    assert exc.value.codigo == "RN-09"
+    assert "Kiosco Pepe" in exc.value.detalle
+    assert "lista de precios Mayorista está inactiva" in exc.value.detalle
+    cliente.refresh_from_db()
+    assert not cliente.activo
+
+
+def test_la_lista_de_un_cliente_es_obligatoria_en_la_base():
+    cliente = ClienteFactory()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Cliente.objects.filter(pk=cliente.pk).update(lista_precios=None)
+
+
+def test_listar_clientes_filtra_por_lista():
+    minorista = ListaPreciosFactory()
+    ClienteFactory(nombre_fantasia="A", lista_precios=minorista)
+    ClienteFactory(nombre_fantasia="B")
+
+    assert [
+        c.nombre_fantasia for c in selectors.listar_clientes(lista_precios_id=minorista.pk)
+    ] == ["A"]

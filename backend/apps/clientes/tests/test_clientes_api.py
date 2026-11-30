@@ -4,6 +4,7 @@ import pytest
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from apps.catalogo.tests.factories import ListaPreciosFactory
 from apps.clientes.models import Cliente
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
@@ -31,7 +32,12 @@ def zona():
 
 
 @pytest.fixture
-def body(zona):
+def lista():
+    return ListaPreciosFactory(nombre="Minorista")
+
+
+@pytest.fixture
+def body(zona, lista):
     return {
         "razon_social": "Rosa Gómez S.R.L.",
         "nombre_fantasia": "Almacén Doña Rosa",
@@ -40,6 +46,7 @@ def body(zona):
         "localidad": "Villa María",
         "telefono": "0353 452-1234",
         "zona": zona.pk,
+        "lista_precios": lista.pk,
     }
 
 
@@ -317,3 +324,98 @@ def test_un_cliente_no_crea_clientes(body):
 
 def test_clientes_sin_autenticacion_devuelve_401():
     assert cliente_api().get(reverse("cliente-list")).status_code == 401
+
+
+# --- lista de precios (HU-07) ---------------------------------------------------
+
+
+def test_crear_cliente_devuelve_su_lista(api_admin, body, lista):
+    response = api_admin.post(reverse("cliente-list"), body, format="json")
+
+    assert response.status_code == 201
+    assert response.data["lista_precios"] == {"id": lista.pk, "nombre": "Minorista"}
+
+
+def test_crear_cliente_exige_la_lista(api_admin, body):
+    datos = {k: v for k, v in body.items() if k != "lista_precios"}
+
+    response = api_admin.post(reverse("cliente-list"), datos, format="json")
+
+    assert response.status_code == 400
+    assert "lista_precios" in response.data
+    assert not Cliente.objects.exists()
+
+
+def test_crear_cliente_con_lista_inexistente_devuelve_400(api_admin, body):
+    response = api_admin.post(
+        reverse("cliente-list"), {**body, "lista_precios": 999999}, format="json"
+    )
+
+    assert response.status_code == 400
+    assert response.data["lista_precios"] == ["La lista de precios elegida no existe."]
+
+
+def test_rn09_crear_cliente_con_lista_inactiva_devuelve_400(api_admin, body, lista):
+    lista.desactivar()
+
+    response = api_admin.post(reverse("cliente-list"), body, format="json")
+
+    assert response.status_code == 400
+    assert response.data["lista_precios"] == [
+        "La lista de precios Minorista está inactiva: elegí una lista activa."
+    ]
+
+
+def test_editar_cliente_cambia_de_lista(api_admin):
+    cliente = ClienteFactory()
+    otra = ListaPreciosFactory(nombre="Mayorista")
+
+    response = api_admin.patch(url_cliente(cliente), {"lista_precios": otra.pk}, format="json")
+
+    assert response.status_code == 200
+    assert response.data["lista_precios"] == {"id": otra.pk, "nombre": "Mayorista"}
+
+
+def test_rn09_editar_cliente_a_lista_inactiva_devuelve_400(api_admin):
+    cliente = ClienteFactory()
+    inactiva = ListaPreciosFactory(nombre="Mayorista", activo=False)
+
+    response = api_admin.patch(url_cliente(cliente), {"lista_precios": inactiva.pk}, format="json")
+
+    assert response.status_code == 400
+    assert "Mayorista está inactiva" in response.data["lista_precios"][0]
+
+
+def test_cliente_con_lista_inactiva_se_edita_conservandola(api_admin):
+    lista = ListaPreciosFactory()
+    cliente = ClienteFactory(lista_precios=lista, activo=False)
+    lista.desactivar()
+
+    response = api_admin.patch(
+        url_cliente(cliente), {"telefono": "351 1", "lista_precios": lista.pk}, format="json"
+    )
+
+    assert response.status_code == 200
+
+
+def test_rn09_activar_cliente_con_lista_inactiva_devuelve_409(api_admin):
+    lista = ListaPreciosFactory(nombre="Mayorista")
+    cliente = ClienteFactory(lista_precios=lista, activo=False)
+    lista.desactivar()
+
+    response = api_admin.post(url_cliente(cliente, "activar"))
+
+    assert response.status_code == 409
+    assert response.data["codigo"] == "RN-09"
+    assert "Mayorista está inactiva" in response.data["detalle"]
+
+
+def test_listar_clientes_filtra_por_lista(api_admin):
+    minorista = ListaPreciosFactory()
+    ClienteFactory(nombre_fantasia="A", lista_precios=minorista)
+    ClienteFactory(nombre_fantasia="B")
+
+    response = api_admin.get(reverse("cliente-list"), {"lista_precios": minorista.pk})
+
+    assert [c["nombre_fantasia"] for c in response.data["results"]] == ["A"]
+    assert api_admin.get(reverse("cliente-list"), {"lista_precios": "x"}).status_code == 400

@@ -1,8 +1,10 @@
 """Factories de factory-boy para los modelos de catalogo."""
 
+from decimal import Decimal
+
 import factory
 
-from apps.catalogo.models import Categoria, Producto
+from apps.catalogo.models import Categoria, ListaPrecios, Precio, Producto
 
 
 class CategoriaFactory(factory.django.DjangoModelFactory):
@@ -21,3 +23,19 @@ class ProductoFactory(factory.django.DjangoModelFactory):
     presentacion = "Bulto x10"
     categoria = factory.SubFactory(CategoriaFactory)
     stock_disponible = 50
+
+
+class ListaPreciosFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = ListaPrecios
+
+    nombre = factory.Sequence(lambda n: f"Lista {n}")
+
+
+class PrecioFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = Precio
+
+    lista = factory.SubFactory(ListaPreciosFactory)
+    producto = factory.SubFactory(ProductoFactory)
+    precio = Decimal("38500.00")

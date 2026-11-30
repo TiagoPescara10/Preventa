@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import factory
 
+from apps.catalogo.tests.factories import ListaPreciosFactory
 from apps.clientes.models import Cliente, DiaSemana, Zona
 from core.validators import digito_verificador_cuit
 
@@ -42,3 +43,4 @@ class ClienteFactory(factory.django.DjangoModelFactory):
     localidad = "Villa María"
     telefono = "0353 452-1234"
     zona = factory.SubFactory(ZonaFactory)
+    lista_precios = factory.SubFactory(ListaPreciosFactory)
