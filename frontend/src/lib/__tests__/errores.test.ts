@@ -96,6 +96,16 @@ describe('traducirError', () => {
     expect(traducirError(errorHttp(401)).mensaje).toBe(MENSAJES.noAutenticado)
   })
 
+  it('403 de regla de negocio usa el detalle y el codigo', () => {
+    const detalle =
+      'Tu comercio Doña Rosa está inactivo: no podés ver el catálogo ni hacer pedidos.'
+    expect(traducirError(errorHttp(403, { codigo: 'RN-09', detalle }))).toEqual({
+      mensaje: detalle,
+      status: 403,
+      codigo: 'RN-09',
+    })
+  })
+
   it('403 usa el detail del backend o un mensaje generico', () => {
     expect(traducirError(errorHttp(403, { detail: 'El cliente está inactivo.' }))).toEqual({
       mensaje: 'El cliente está inactivo.',

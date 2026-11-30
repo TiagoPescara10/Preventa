@@ -80,7 +80,8 @@ function traducir400(cuerpo: unknown): ErrorTraducido {
  * Traduce cualquier error lanzado por el cliente de la API a un mensaje claro.
  *
  * - 400: regla de negocio `{codigo, detalle}` o errores por campo de DRF (`campos`)
- * - 401 / 403: el `detail` del backend (ya viene en español) o un mensaje genérico
+ * - 401 / 403: el `detail` del backend (ya viene en español) o un mensaje genérico;
+ *   un 403 de regla de negocio trae `{codigo, detalle}`
  * - 404: mensaje genérico, nunca revela si el recurso existe (RN-12)
  * - 409: regla de negocio `{codigo, detalle}`
  * - 5xx, errores de red y timeouts: mensajes genéricos
@@ -101,7 +102,12 @@ export function traducirError(error: unknown): ErrorTraducido {
 
   if (status === 400) return traducir400(data)
   if (status === 401) return { mensaje: detalle ?? MENSAJES.noAutenticado, status }
-  if (status === 403) return { mensaje: detalle ?? MENSAJES.sinPermiso, status }
+  if (status === 403) {
+    // Una regla que impide el acceso (por ejemplo RN-09, comercio inactivo) trae {codigo, detalle}.
+    const regla = errorDeRegla(data)
+    if (regla) return { mensaje: regla.detalle, status, codigo: regla.codigo }
+    return { mensaje: detalle ?? MENSAJES.sinPermiso, status }
+  }
   if (status === 404) return { mensaje: MENSAJES.noEncontrado, status }
   if (status === 409) {
     const regla = errorDeRegla(data)
