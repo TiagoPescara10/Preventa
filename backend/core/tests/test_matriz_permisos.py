@@ -16,6 +16,7 @@ from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.catalogo.tests.factories import CategoriaFactory, ProductoFactory
 from apps.clientes.tests.factories import ClienteFactory, ZonaFactory
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
@@ -41,6 +42,11 @@ def admin_y_operador_leen(ok=200):
     return esperado(ok, ok, 403)
 
 
+def admin_y_operador(ok=200):
+    """Admin y Operador pueden (también escribir), el Cliente no."""
+    return esperado(ok, ok, 403)
+
+
 @dataclass
 class Contexto:
     """Objetos a los que pueden apuntar las filas.
@@ -52,6 +58,8 @@ class Contexto:
     zona: object
     cliente_propio: object  # comercio del usuario CLIENTE que hace el request
     cliente_ajeno: object
+    categoria: object
+    producto: object
 
 
 @dataclass
@@ -78,6 +86,14 @@ def _cliente_ajeno(ctx):
 
 def _cliente_propio(ctx):
     return [ctx.cliente_propio.pk]
+
+
+def _categoria(ctx):
+    return [ctx.categoria.pk]
+
+
+def _producto(ctx):
+    return [ctx.producto.pk]
 
 
 MATRIZ = [
@@ -169,6 +185,60 @@ MATRIZ = [
     ),
     Fila("desactivar cliente", "post", "cliente-desactivar", solo_admin(), args=_cliente_ajeno),
     Fila("activar cliente", "post", "cliente-activar", solo_admin(), args=_cliente_ajeno),
+    # --- ABM de categorías y productos: escribe Administrador; Operador solo ve ---
+    # El Cliente ve los productos por el catálogo (HU-08), no por estos endpoints.
+    Fila("listar categorías", "get", "categoria-list", admin_y_operador_leen()),
+    Fila(
+        "crear categoría",
+        "post",
+        "categoria-list",
+        solo_admin(201),
+        body=lambda ctx: {"nombre": "Categoría Matriz"},
+    ),
+    Fila("ver categoría", "get", "categoria-detail", admin_y_operador_leen(), args=_categoria),
+    Fila(
+        "editar categoría",
+        "patch",
+        "categoria-detail",
+        solo_admin(),
+        args=_categoria,
+        body=lambda ctx: {"nombre": "Categoría Editada"},
+    ),
+    Fila("desactivar categoría", "post", "categoria-desactivar", solo_admin(), args=_categoria),
+    Fila("activar categoría", "post", "categoria-activar", solo_admin(), args=_categoria),
+    Fila("listar productos", "get", "producto-list", admin_y_operador_leen()),
+    Fila(
+        "crear producto",
+        "post",
+        "producto-list",
+        solo_admin(201),
+        body=lambda ctx: {
+            "codigo": "MATRIZ-1",
+            "nombre": "Galletitas de agua",
+            "presentacion": "Bulto x20",
+            "categoria": ctx.categoria.pk,
+        },
+    ),
+    Fila("ver producto", "get", "producto-detail", admin_y_operador_leen(), args=_producto),
+    Fila(
+        "editar producto",
+        "patch",
+        "producto-detail",
+        solo_admin(),
+        args=_producto,
+        body=lambda ctx: {"nombre": "Producto Editado"},
+    ),
+    Fila("desactivar producto", "post", "producto-desactivar", solo_admin(), args=_producto),
+    Fila("activar producto", "post", "producto-activar", solo_admin(), args=_producto),
+    # --- Actualizar stock: Administrador y Operador ---
+    Fila(
+        "actualizar stock",
+        "post",
+        "producto-stock",
+        admin_y_operador(),
+        args=_producto,
+        body=lambda ctx: {"stock_disponible": 30},
+    ),
 ]
 
 # Rutas que a propósito no requieren autenticación.
@@ -190,6 +260,8 @@ def test_matriz_de_permisos(fila, rol):
         zona=ZonaFactory(),
         cliente_propio=ClienteFactory(),
         cliente_ajeno=ClienteFactory(),
+        categoria=CategoriaFactory(),
+        producto=ProductoFactory(),
     )
     api = APIClient()
     if rol != ANONIMO:
