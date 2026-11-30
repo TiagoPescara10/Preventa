@@ -11,6 +11,7 @@ export interface FiltrosClientes {
   /** Busca en razón social, nombre de fantasía o CUIT (con o sin guiones). */
   search?: string
   zona?: number
+  lista_precios?: number
   activo?: boolean
   page?: number
 }
@@ -25,6 +26,8 @@ export interface DatosCliente {
   telefono: string
   /** Id de la zona. Tiene que estar activa (RN-09). */
   zona: number
+  /** Id de la lista de precios. Tiene que estar activa (RN-09). */
+  lista_precios: number
 }
 
 const RUTA = '/clientes/'
@@ -34,6 +37,7 @@ export async function listarClientes(filtros: FiltrosClientes = {}): Promise<Pag
   const params: Record<string, string | number | boolean> = {}
   if (filtros.search?.trim()) params.search = filtros.search.trim()
   if (filtros.zona) params.zona = filtros.zona
+  if (filtros.lista_precios) params.lista_precios = filtros.lista_precios
   if (filtros.activo !== undefined) params.activo = filtros.activo
   if (filtros.page && filtros.page > 1) params.page = filtros.page
 

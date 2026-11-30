@@ -12,6 +12,7 @@ export function DetalleCliente({ cliente, onCerrar }: { cliente: Cliente; onCerr
     ['Localidad', cliente.localidad],
     ['Teléfono', cliente.telefono],
     ['Zona', cliente.zona.nombre],
+    ['Lista de precios', cliente.lista_precios.nombre],
   ]
   return (
     <Modal titulo={cliente.nombre_fantasia} onCerrar={onCerrar}>

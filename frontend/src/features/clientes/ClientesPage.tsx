@@ -10,6 +10,7 @@ import { useDebounce } from '../../hooks/useDebounce'
 import { usePaginaSegunFiltros } from '../../hooks/usePaginaSegunFiltros'
 import { traducirError } from '../../lib/errores'
 import type { Cliente } from '../../types/cliente'
+import { useListasPrecios } from '../listasPrecios/queries'
 import { useZonas } from '../zonas/queries'
 import { ConfirmarEstadoCliente } from './ConfirmarEstadoCliente'
 import { DetalleCliente } from './DetalleCliente'
@@ -83,16 +84,22 @@ export function ClientesPage() {
   const puedeEditar = usuario?.rol === 'ADMIN'
   const [busqueda, setBusqueda] = useState('')
   const [zona, setZona] = useState('')
+  const [lista, setLista] = useState('')
   const [estado, setEstado] = useState<FiltroEstado>('')
   const [dialogo, setDialogo] = useState<Dialogo>(null)
 
   const busquedaDemorada = useDebounce(busqueda, 300)
-  const [pagina, setPagina] = usePaginaSegunFiltros(`${busquedaDemorada}|${zona}|${estado}`)
+  const [pagina, setPagina] = usePaginaSegunFiltros(
+    `${busquedaDemorada}|${zona}|${lista}|${estado}`,
+  )
   const zonas = useZonas({})
+  // Las listas solo las ve ADMIN (el backend le da 403 al OPERADOR): sin filtro para él.
+  const listas = useListasPrecios({}, { habilitada: puedeEditar })
 
   const consulta = useClientes({
     search: busquedaDemorada || undefined,
     zona: zona ? Number(zona) : undefined,
+    lista_precios: lista ? Number(lista) : undefined,
     activo: estado === '' ? undefined : estado === 'activos',
     page: pagina,
   })
@@ -103,7 +110,7 @@ export function ClientesPage() {
   if (paginaInvalida && pagina > 1) setPagina(pagina - 1)
 
   const clientes = consulta.data?.results ?? []
-  const hayFiltros = Boolean(busquedaDemorada || zona || estado)
+  const hayFiltros = Boolean(busquedaDemorada || zona || lista || estado)
   const cerrar = () => setDialogo(null)
 
   return (
@@ -115,7 +122,10 @@ export function ClientesPage() {
         )}
       </div>
 
-      <div role="search" className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+      <div
+        role="search"
+        className={`grid gap-3 ${puedeEditar ? 'sm:grid-cols-[1fr_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto]'}`}
+      >
         <div>
           <label
             htmlFor="filtro-busqueda"
@@ -150,6 +160,26 @@ export function ClientesPage() {
             ))}
           </select>
         </div>
+        {puedeEditar && (
+          <div>
+            <label htmlFor="filtro-lista" className="mb-1 block text-sm font-medium text-slate-800">
+              Lista
+            </label>
+            <select
+              id="filtro-lista"
+              className={estiloControl}
+              value={lista}
+              onChange={(e) => setLista(e.target.value)}
+            >
+              <option value="">Todas</option>
+              {(listas.data ?? []).map((l) => (
+                <option key={l.id} value={String(l.id)}>
+                  {l.activo ? l.nombre : `${l.nombre} (inactiva)`}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div>
           <label htmlFor="filtro-estado" className="mb-1 block text-sm font-medium text-slate-800">
             Estado
@@ -195,7 +225,7 @@ export function ClientesPage() {
               <caption className="sr-only">Clientes</caption>
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
-                  {['Comercio', 'CUIT', 'Localidad', 'Zona', 'Estado'].map((titulo) => (
+                  {['Comercio', 'CUIT', 'Localidad', 'Zona', 'Lista', 'Estado'].map((titulo) => (
                     <th key={titulo} scope="col" className="px-4 py-3 font-medium">
                       {titulo}
                     </th>
@@ -217,6 +247,7 @@ export function ClientesPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-700">{c.localidad}</td>
                     <td className="px-4 py-3 text-slate-700">{c.zona.nombre}</td>
+                    <td className="px-4 py-3 text-slate-700">{c.lista_precios.nombre}</td>
                     <td className="px-4 py-3">
                       <EtiquetaEstado activo={c.activo} />
                     </td>
@@ -249,6 +280,8 @@ export function ClientesPage() {
                   <dd className="text-slate-800">{c.localidad}</dd>
                   <dt className="text-slate-500">Zona</dt>
                   <dd className="text-slate-800">{c.zona.nombre}</dd>
+                  <dt className="text-slate-500">Lista</dt>
+                  <dd className="text-slate-800">{c.lista_precios.nombre}</dd>
                 </dl>
                 <div className="mt-3">
                   <Acciones cliente={c} puedeEditar={puedeEditar} abrir={setDialogo} />

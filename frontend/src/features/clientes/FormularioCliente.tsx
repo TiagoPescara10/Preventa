@@ -7,13 +7,20 @@ import { AccionesFormulario } from '../../components/ui/AccionesFormulario'
 import { AlertaError } from '../../components/ui/AlertaError'
 import { Campo } from '../../components/ui/Campo'
 import { estiloControl } from '../../components/ui/estilos'
+import { SelectActivas } from '../../components/ui/SelectActivas'
 import { Modal } from '../../components/ui/Modal'
 import { normalizarCuit } from '../../lib/cuit'
 import { aplicarErrorDelBackend } from '../../lib/formularios'
 import { type ClienteForm, clienteSchema } from '../../lib/schemas'
 import type { Cliente } from '../../types/cliente'
+import { useListasPrecios } from '../listasPrecios/queries'
 import { useZonas } from '../zonas/queries'
 import { useCrearCliente, useEditarCliente } from './queries'
+
+interface PropsSelect {
+  props: object
+  campo: { value: string; onChange: (valor: string) => void; onBlur: () => void }
+}
 
 const CAMPOS = [
   'razon_social',
@@ -23,6 +30,7 @@ const CAMPOS = [
   'localidad',
   'telefono',
   'zona',
+  'lista_precios',
 ] as const
 
 const VACIO: ClienteForm = {
@@ -33,53 +41,62 @@ const VACIO: ClienteForm = {
   localidad: '',
   telefono: '',
   zona: '',
+  lista_precios: '',
 }
 
-/** Lo que espera el backend: CUIT normalizado y la zona como número. */
+/** Lo que espera el backend: CUIT normalizado, zona y lista como números. */
 function aDatosCliente(form: ClienteForm): DatosCliente {
-  return { ...form, cuit: normalizarCuit(form.cuit), zona: Number(form.zona) }
+  return {
+    ...form,
+    cuit: normalizarCuit(form.cuit),
+    zona: Number(form.zona),
+    lista_precios: Number(form.lista_precios),
+  }
 }
 
-/**
- * Selector de zona: solo zonas activas (RN-09), más la actual si se edita y ya no lo está.
- * Es controlado para que muestre la zona elegida aunque las opciones lleguen después.
- */
-function SelectZona({
+/** Zona: solo activas (RN-09), más la actual si se edita y ya no lo está. */
+function SelectZona({ props, campo, actual }: PropsSelect & { actual?: Cliente['zona'] }) {
+  const zonas = useZonas({ activo: true })
+  return (
+    <SelectActivas
+      props={props}
+      campo={campo}
+      activas={zonas.data}
+      cargando={zonas.isPending}
+      conError={zonas.isError}
+      actual={actual}
+      textos={{
+        cargando: 'Cargando zonas…',
+        error: 'No se pudieron cargar las zonas',
+        vacio: 'No hay zonas activas: creá una en Zonas',
+        elegir: 'Elegí una zona',
+      }}
+    />
+  )
+}
+
+/** Lista de precios: solo activas (RN-09), más la actual si se edita y ya no lo está. */
+function SelectLista({
   props,
   campo,
   actual,
-}: {
-  props: object
-  campo: { value: string; onChange: (valor: string) => void; onBlur: () => void }
-  actual?: Cliente['zona']
-}) {
-  const zonas = useZonas({ activo: true })
-  const activas = zonas.data ?? []
-  const incluirActual = actual && !activas.some((z) => z.id === actual.id)
+}: PropsSelect & { actual?: Cliente['lista_precios'] }) {
+  const listas = useListasPrecios({ activo: true })
   return (
-    <select
-      className={estiloControl}
-      {...props}
-      value={campo.value}
-      onChange={(e) => campo.onChange(e.target.value)}
-      onBlur={campo.onBlur}
-    >
-      <option value="">
-        {zonas.isPending
-          ? 'Cargando zonas…'
-          : zonas.isError
-            ? 'No se pudieron cargar las zonas'
-            : activas.length === 0 && !incluirActual
-              ? 'No hay zonas activas: creá una en Zonas'
-              : 'Elegí una zona'}
-      </option>
-      {incluirActual && <option value={String(actual.id)}>{actual.nombre} (inactiva)</option>}
-      {activas.map((z) => (
-        <option key={z.id} value={String(z.id)}>
-          {z.nombre}
-        </option>
-      ))}
-    </select>
+    <SelectActivas
+      props={props}
+      campo={campo}
+      activas={listas.data}
+      cargando={listas.isPending}
+      conError={listas.isError}
+      actual={actual}
+      textos={{
+        cargando: 'Cargando listas…',
+        error: 'No se pudieron cargar las listas',
+        vacio: 'No hay listas activas: creá una en Listas de precios',
+        elegir: 'Elegí una lista',
+      }}
+    />
   )
 }
 
@@ -106,6 +123,7 @@ export function ModalCliente({ cliente, onCerrar }: { cliente?: Cliente; onCerra
           localidad: cliente.localidad,
           telefono: cliente.telefono,
           zona: String(cliente.zona.id),
+          lista_precios: String(cliente.lista_precios.id),
         }
       : VACIO,
   })
@@ -173,6 +191,21 @@ export function ModalCliente({ cliente, onCerrar }: { cliente?: Cliente; onCerra
             )}
           />
         </div>
+        <Controller
+          control={control}
+          name="lista_precios"
+          render={({ field }) => (
+            <Campo
+              id="cliente-lista_precios"
+              label="Lista de precios"
+              error={errors.lista_precios?.message}
+            >
+              {(props) => (
+                <SelectLista props={props} campo={field} actual={cliente?.lista_precios} />
+              )}
+            </Campo>
+          )}
+        />
         <AlertaError mensaje={errorGeneral} />
         <AccionesFormulario
           enviando={enviando}
