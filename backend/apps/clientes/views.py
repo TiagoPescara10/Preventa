@@ -103,7 +103,10 @@ class ClienteViewSet(viewsets.GenericViewSet):
         filtros.is_valid(raise_exception=True)
         f = filtros.validated_data
         clientes = selectors.listar_clientes(
-            busqueda=f.get("search"), zona_id=f.get("zona"), activo=f.get("activo")
+            busqueda=f.get("search"),
+            zona_id=f.get("zona"),
+            lista_precios_id=f.get("lista_precios"),
+            activo=f.get("activo"),
         )
         page = self.paginate_queryset(clientes)
         return self.get_paginated_response(ClienteSerializer(page, many=True).data)

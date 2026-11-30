@@ -77,7 +77,8 @@ class Cliente(SoftDeleteModel):
     """Un comercio (almacén) que hace pedidos. Puede tener varios usuarios de rol CLIENTE.
 
     - El CUIT se guarda normalizado (XX-XXXXXXXX-X) y es único.
-    - La zona está protegida: no se puede borrar una zona con clientes.
+    - La zona y la lista de precios están protegidas: no se pueden borrar si tienen clientes.
+    - Ve y paga los precios de su lista (RN-05).
     - Baja lógica (RN-09): un cliente inactivo no puede crear pedidos.
     """
 
@@ -94,7 +95,12 @@ class Cliente(SoftDeleteModel):
     localidad = models.CharField(max_length=100)
     telefono = models.CharField("teléfono", max_length=30)
     zona = models.ForeignKey(Zona, on_delete=models.PROTECT, related_name="clientes")
-    # TODO(HU-07): FK a catalogo.ListaPrecios (protegida) cuando exista la lista de precios.
+    lista_precios = models.ForeignKey(
+        "catalogo.ListaPrecios",
+        on_delete=models.PROTECT,
+        related_name="clientes",
+        verbose_name="lista de precios",
+    )
 
     class Meta:
         verbose_name = "cliente"

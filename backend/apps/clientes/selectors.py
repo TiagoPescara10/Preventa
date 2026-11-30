@@ -33,14 +33,15 @@ def listar_clientes(
     *,
     busqueda: str | None = None,
     zona_id: int | None = None,
+    lista_precios_id: int | None = None,
     activo: bool | None = None,
 ) -> QuerySet[Cliente]:
-    """Clientes ordenados por nombre de fantasía, con su zona.
+    """Clientes ordenados por nombre de fantasía, con su zona y su lista de precios.
 
     `busqueda` busca en razón social, nombre de fantasía o CUIT (sin distinguir mayúsculas).
     El CUIT se encuentra con o sin guiones.
     """
-    clientes = Cliente.objects.select_related("zona")
+    clientes = Cliente.objects.select_related("zona", "lista_precios")
     if busqueda := (busqueda or "").strip():
         filtro = (
             Q(razon_social__icontains=busqueda)
@@ -54,6 +55,8 @@ def listar_clientes(
         clientes = clientes.filter(filtro)
     if zona_id is not None:
         clientes = clientes.filter(zona_id=zona_id)
+    if lista_precios_id is not None:
+        clientes = clientes.filter(lista_precios_id=lista_precios_id)
     if activo is not None:
         clientes = clientes.filter(activo=activo)
     return clientes
@@ -64,7 +67,7 @@ def clientes_visibles_para(usuario) -> QuerySet[Cliente]:
 
     ADMIN y OPERADOR ven todos; un CLIENTE solo su comercio, así un cliente ajeno da 404.
     """
-    clientes = Cliente.objects.select_related("zona")
+    clientes = Cliente.objects.select_related("zona", "lista_precios")
     if usuario.rol == Rol.CLIENTE:
         return clientes.filter(pk=usuario.cliente_id) if usuario.cliente_id else clientes.none()
     return clientes
