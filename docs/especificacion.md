@@ -68,7 +68,7 @@ Tres roles, uno por usuario. Los permisos se controlan en el backend en cada end
 | Acción | Administrador | Operador | Cliente |
 | --- | --- | --- | --- |
 | Gestionar usuarios y roles | Sí | No | No |
-| ABM de zonas y horarios de corte | Sí | No | No |
+| ABM de zonas y horarios de corte | Sí | Solo ver | No |
 | ABM de clientes (comercios) | Sí | Solo ver | Solo ver el suyo |
 | ABM de categorías y productos | Sí | Solo ver | No |
 | Actualizar stock | Sí | Sí | No |

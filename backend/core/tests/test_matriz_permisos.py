@@ -16,6 +16,7 @@ from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.clientes.tests.factories import ZonaFactory
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
 
@@ -36,6 +37,10 @@ def todos_autenticados(ok=200):
     return esperado(ok, ok, ok)
 
 
+def admin_y_operador_leen(ok=200):
+    return esperado(ok, ok, 403)
+
+
 @dataclass
 class Contexto:
     """Objetos a los que pueden apuntar las filas.
@@ -44,6 +49,7 @@ class Contexto:
     """
 
     otro_usuario: object
+    zona: object
 
 
 @dataclass
@@ -58,6 +64,10 @@ class Fila:
 
 def _otro(ctx):
     return [ctx.otro_usuario.pk]
+
+
+def _zona(ctx):
+    return [ctx.zona.pk]
 
 
 MATRIZ = [
@@ -88,6 +98,31 @@ MATRIZ = [
     ),
     Fila("desactivar usuario", "post", "usuario-desactivar", solo_admin(), args=_otro),
     Fila("activar usuario", "post", "usuario-activar", solo_admin(), args=_otro),
+    # --- ABM de zonas y horarios de corte: escribe solo Administrador; Operador solo ve ---
+    Fila("listar zonas", "get", "zona-list", admin_y_operador_leen()),
+    Fila(
+        "crear zona",
+        "post",
+        "zona-list",
+        solo_admin(201),
+        body=lambda ctx: {
+            "nombre": "Zona Matriz",
+            "dias_reparto": [1, 4],
+            "hora_corte": "18:00",
+            "monto_minimo": "150000.00",
+        },
+    ),
+    Fila("ver zona", "get", "zona-detail", admin_y_operador_leen(), args=_zona),
+    Fila(
+        "editar zona",
+        "patch",
+        "zona-detail",
+        solo_admin(),
+        args=_zona,
+        body=lambda ctx: {"hora_corte": "17:00"},
+    ),
+    Fila("desactivar zona", "post", "zona-desactivar", solo_admin(), args=_zona),
+    Fila("activar zona", "post", "zona-activar", solo_admin(), args=_zona),
 ]
 
 # Rutas que a propósito no requieren autenticación.
@@ -104,7 +139,7 @@ CASOS = [
 @pytest.mark.django_db
 @pytest.mark.parametrize(("fila", "rol"), CASOS)
 def test_matriz_de_permisos(fila, rol):
-    ctx = Contexto(otro_usuario=UsuarioFactory(rol=Rol.OPERADOR))
+    ctx = Contexto(otro_usuario=UsuarioFactory(rol=Rol.OPERADOR), zona=ZonaFactory())
     api = APIClient()
     if rol != ANONIMO:
         user = UsuarioFactory(rol=rol)

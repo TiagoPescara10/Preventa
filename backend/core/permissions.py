@@ -1,6 +1,6 @@
 """Permisos de DRF por rol. El backend es la fuente de verdad del acceso."""
 
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 
 class _TieneRol(BasePermission):
@@ -28,3 +28,14 @@ class IsOperador(_TieneRol):
 
 class IsCliente(_TieneRol):
     rol = "CLIENTE"
+
+
+class SoloLectura(BasePermission):
+    """Solo métodos de lectura (GET, HEAD, OPTIONS).
+
+    Se combina con un rol, por ejemplo `IsAdmin | (IsOperador & SoloLectura)`:
+    el Operador puede ver pero no modificar.
+    """
+
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS
