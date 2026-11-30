@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { analizarCuit, MENSAJES_CUIT } from './cuit'
 import { ROLES } from './roles'
 
 /** Validación solo del lado del cliente; la fuente de verdad es el backend. */
@@ -17,18 +18,31 @@ const nombre = z
   .max(150, 'El nombre no puede superar los 150 caracteres')
 const rol = z.enum(ROLES, { error: 'Elegí un rol' })
 
+/** Id del comercio como texto (valor del select); vacío si no hay. */
+const cliente = z.string()
+
+/** Un usuario Cliente necesita su comercio (HU-03); para los demás roles se ignora. */
+function exigirComercio(datos: { rol: string; cliente: string }, ctx: z.RefinementCtx) {
+  if (datos.rol === 'CLIENTE' && !datos.cliente) {
+    ctx.addIssue({ code: 'custom', path: ['cliente'], message: 'Elegí el comercio del usuario' })
+  }
+}
+
 /** Alta de usuario. La fortaleza de la contraseña la valida el backend con más reglas. */
-export const usuarioCrearSchema = z.object({
-  email: z.email('Ingresá un email válido'),
-  nombre,
-  rol,
-  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
-})
+export const usuarioCrearSchema = z
+  .object({
+    email: z.email('Ingresá un email válido'),
+    nombre,
+    rol,
+    cliente,
+    password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
+  })
+  .superRefine(exigirComercio)
 
 export type UsuarioCrearForm = z.infer<typeof usuarioCrearSchema>
 
-/** Edición: solo nombre y rol (el email no se edita). */
-export const usuarioEditarSchema = z.object({ nombre, rol })
+/** Edición: nombre, rol y comercio (el email no se edita). */
+export const usuarioEditarSchema = z.object({ nombre, rol, cliente }).superRefine(exigirComercio)
 
 export type UsuarioEditarForm = z.infer<typeof usuarioEditarSchema>
 
@@ -57,3 +71,33 @@ export const zonaSchema = z.object({
 })
 
 export type ZonaForm = z.infer<typeof zonaSchema>
+
+function texto(campo: string, maximo: number) {
+  return z
+    .string()
+    .trim()
+    .min(1, `Ingresá ${campo}`)
+    .max(maximo, `No puede superar los ${maximo} caracteres`)
+}
+
+/** Alta y edición de cliente, con las mismas reglas que el backend (incluido el CUIT). */
+export const clienteSchema = z.object({
+  razon_social: texto('la razón social', 150),
+  nombre_fantasia: texto('el nombre de fantasía', 150),
+  cuit: z
+    .string()
+    .trim()
+    .min(1, 'Ingresá el CUIT')
+    .superRefine((valor, ctx) => {
+      const resultado = analizarCuit(valor)
+      if (!resultado.valido)
+        ctx.addIssue({ code: 'custom', message: MENSAJES_CUIT[resultado.error] })
+    }),
+  direccion: texto('la dirección', 200),
+  localidad: texto('la localidad', 100),
+  telefono: texto('el teléfono', 30),
+  /** Id de la zona como texto (valor del select). */
+  zona: z.string().min(1, 'Elegí una zona'),
+})
+
+export type ClienteForm = z.infer<typeof clienteSchema>
