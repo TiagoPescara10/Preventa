@@ -4,6 +4,7 @@ import { CatalogoPage } from '../features/catalogo/CatalogoPage'
 import { PanelPage } from '../features/panel/PanelPage'
 import { MisPedidosPage } from '../features/pedidos/MisPedidosPage'
 import { UsuariosPage } from '../features/usuarios/UsuariosPage'
+import { ZonasPage } from '../features/zonas/ZonasPage'
 import type { Rol } from '../types/usuario'
 
 /**
@@ -26,7 +27,7 @@ export const SECCIONES = {
   catalogo: { ruta: '/catalogo', etiqueta: 'Catálogo', Pagina: CatalogoPage },
   misPedidos: { ruta: '/mis-pedidos', etiqueta: 'Mis pedidos', Pagina: MisPedidosPage },
   clientes: { ruta: '/clientes', etiqueta: 'Clientes' },
-  zonas: { ruta: '/zonas', etiqueta: 'Zonas' },
+  zonas: { ruta: '/zonas', etiqueta: 'Zonas', Pagina: ZonasPage },
   productos: { ruta: '/productos', etiqueta: 'Productos' },
   listasPrecios: { ruta: '/listas-precios', etiqueta: 'Listas de precios' },
   usuarios: { ruta: '/usuarios', etiqueta: 'Usuarios', Pagina: UsuariosPage },
