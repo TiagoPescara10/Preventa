@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 
 import { CatalogoPage } from '../features/catalogo/CatalogoPage'
+import { ClientesPage } from '../features/clientes/ClientesPage'
 import { PanelPage } from '../features/panel/PanelPage'
 import { MisPedidosPage } from '../features/pedidos/MisPedidosPage'
 import { UsuariosPage } from '../features/usuarios/UsuariosPage'
@@ -26,7 +27,7 @@ export const SECCIONES = {
   // ADMIN y OPERADOR ven cualquier lista; el selector de lista llega en los Sprints 3 y 4.
   catalogo: { ruta: '/catalogo', etiqueta: 'Catálogo', Pagina: CatalogoPage },
   misPedidos: { ruta: '/mis-pedidos', etiqueta: 'Mis pedidos', Pagina: MisPedidosPage },
-  clientes: { ruta: '/clientes', etiqueta: 'Clientes' },
+  clientes: { ruta: '/clientes', etiqueta: 'Clientes', Pagina: ClientesPage },
   zonas: { ruta: '/zonas', etiqueta: 'Zonas', Pagina: ZonasPage },
   productos: { ruta: '/productos', etiqueta: 'Productos' },
   listasPrecios: { ruta: '/listas-precios', etiqueta: 'Listas de precios' },
