@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as authApi from '../../api/auth'
 import { AuthProvider } from '../../features/auth/AuthProvider'
+import { ProductosPage } from '../../features/productos/ProductosPage'
 import { crearQueryClient } from '../../lib/queryClient'
 import type { Rol } from '../../types/usuario'
 import { inicioPorRol, MENU_POR_ROL, rolesConAcceso, SECCIONES } from '../navegacion'
@@ -167,6 +168,10 @@ describe('proteccion de rutas por rol', () => {
         expect(rolesConAcceso(id)).toContain(rol)
       }
     }
+  })
+
+  it('Productos tiene su pantalla (ya no es un placeholder)', () => {
+    expect(SECCIONES.productos.Pagina).toBe(ProductosPage)
   })
 
   it('una seccion sin pagina muestra el placeholder', async () => {
