@@ -49,3 +49,24 @@ export interface PrecioDeLista {
   /** Decimal como texto, por ejemplo "38500.00". */
   precio: string | null
 }
+
+/** Producto del catálogo para armar pedidos (/api/v1/catalogo/). */
+export interface ItemCatalogo {
+  id: number
+  codigo: string
+  nombre: string
+  presentacion: string
+  categoria: CategoriaResumen
+  /** Precio en la lista del catálogo, decimal con punto ("38500.00"). */
+  precio: string
+  hay_stock: boolean
+  /** Cantidad en stock: solo la reciben ADMIN y OPERADOR. */
+  stock_disponible?: number
+}
+
+/** Lista para el selector del catálogo (/api/v1/catalogo/listas/). */
+export interface ListaDelCatalogo {
+  id: number
+  nombre: string
+  activo: boolean
+}
