@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { Button } from '../../components/ui/Button'
 import { estiloControl } from '../../components/ui/estilos'
+import { EtiquetaEstado } from '../../components/ui/EtiquetaEstado'
 import { Spinner } from '../../components/ui/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useDebounce } from '../../hooks/useDebounce'
@@ -21,18 +22,6 @@ type Dialogo =
   | { tipo: 'editar'; usuario: UsuarioAdmin }
   | { tipo: 'estado'; usuario: UsuarioAdmin }
   | null
-
-function Estado({ activo }: { activo: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-        activo ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'
-      }`}
-    >
-      {activo ? 'Activo' : 'Inactivo'}
-    </span>
-  )
-}
 
 function Acciones({
   usuario,
@@ -219,7 +208,7 @@ export function UsuariosPage() {
                     <td className="px-4 py-3 text-slate-700">{u.email}</td>
                     <td className="px-4 py-3 text-slate-700">{ETIQUETA_ROL[u.rol]}</td>
                     <td className="px-4 py-3">
-                      <Estado activo={u.activo} />
+                      <EtiquetaEstado activo={u.activo} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end">
@@ -249,7 +238,7 @@ export function UsuariosPage() {
                     <p className="truncate text-sm text-slate-600">{u.email}</p>
                     <p className="mt-1 text-sm text-slate-700">{ETIQUETA_ROL[u.rol]}</p>
                   </div>
-                  <Estado activo={u.activo} />
+                  <EtiquetaEstado activo={u.activo} />
                 </div>
                 <div className="mt-3">
                   <Acciones

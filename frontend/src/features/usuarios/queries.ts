@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import {
   activarUsuario,
@@ -11,7 +11,7 @@ import {
   listarUsuarios,
 } from '../../api/usuarios'
 import { useAuth } from '../../hooks/useAuth'
-import { notificar } from '../../lib/notificaciones'
+import { useMutacionConAviso } from '../../lib/mutaciones'
 import type { UsuarioAdmin } from '../../types/usuario'
 
 export const CLAVE_USUARIOS = ['usuarios'] as const
@@ -27,25 +27,18 @@ export function useUsuarios(filtros: FiltrosUsuarios) {
   })
 }
 
-/**
- * Las mutations muestran sus errores dentro del formulario o del diálogo
- * (errores por campo y RN-15), así que no usan el toast global de error.
- */
+/** Al terminar bien: toast, refresco del listado y, si el admin se editó a sí mismo, la sesión. */
 function useMutacionUsuario<V>(
   mutationFn: (variables: V) => Promise<UsuarioAdmin>,
   mensajeExito: (usuario: UsuarioAdmin) => string,
 ) {
-  const queryClient = useQueryClient()
   const { actualizarUsuario } = useAuth()
-  return useMutation({
+  return useMutacionConAviso({
     mutationFn,
-    meta: { silenciarError: true },
-    onSuccess: async (usuario) => {
-      // Si el admin se editó a sí mismo, el encabezado se actualiza sin recargar.
-      actualizarUsuario(usuario)
-      notificar.exito(mensajeExito(usuario))
-      await queryClient.invalidateQueries({ queryKey: CLAVE_USUARIOS })
-    },
+    invalidar: CLAVE_USUARIOS,
+    mensajeExito,
+    // Si el admin se editó a sí mismo, el encabezado se actualiza sin recargar.
+    alTerminar: actualizarUsuario,
   })
 }
 
