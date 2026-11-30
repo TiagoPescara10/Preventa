@@ -1,7 +1,7 @@
 """Errores de reglas de negocio y el exception handler de DRF que los responde.
 
 Los services lanzan ReglaDeNegocioError; el handler lo convierte en:
-    400 / 409  {"codigo": "RN-xx", "detalle": "..."}
+    400 / 403 / 409  {"codigo": "RN-xx", "detalle": "..."}
 """
 
 from rest_framework import status
@@ -12,12 +12,17 @@ from rest_framework.views import exception_handler as drf_exception_handler
 class ReglaDeNegocioError(Exception):
     """La lanza services.py cuando se viola una regla de negocio (RN-xx).
 
-    Usar status 400 para datos inválidos y 409 para conflictos con el estado actual.
+    Usar status 400 para datos inválidos, 409 para conflictos con el estado actual y
+    403 cuando la regla le impide la acción al usuario (por ejemplo, un cliente inactivo).
     """
 
     def __init__(self, codigo: str, detalle: str, status_code: int = status.HTTP_400_BAD_REQUEST):
-        if status_code not in (status.HTTP_400_BAD_REQUEST, status.HTTP_409_CONFLICT):
-            raise ValueError("ReglaDeNegocioError solo admite status 400 o 409")
+        if status_code not in (
+            status.HTTP_400_BAD_REQUEST,
+            status.HTTP_403_FORBIDDEN,
+            status.HTTP_409_CONFLICT,
+        ):
+            raise ValueError("ReglaDeNegocioError solo admite status 400, 403 o 409")
         super().__init__(detalle)
         self.codigo = codigo
         self.detalle = detalle
@@ -29,6 +34,13 @@ class ConflictoError(ReglaDeNegocioError):
 
     def __init__(self, codigo: str, detalle: str):
         super().__init__(codigo, detalle, status.HTTP_409_CONFLICT)
+
+
+class AccesoDenegadoError(ReglaDeNegocioError):
+    """Atajo para un 403 Forbidden por una regla de negocio (con su código RN)."""
+
+    def __init__(self, codigo: str, detalle: str):
+        super().__init__(codigo, detalle, status.HTTP_403_FORBIDDEN)
 
 
 def exception_handler(exc, context):
