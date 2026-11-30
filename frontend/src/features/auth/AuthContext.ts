@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 
-import type { Usuario } from '../../types/usuario'
+import type { Usuario, UsuarioAdmin } from '../../types/usuario'
 
 /** Por qué no hay usuario: nunca inició sesión, cerró sesión o la sesión expiró. */
 export type MotivoSinSesion = 'sin-sesion' | 'logout' | 'expirada'
@@ -17,7 +17,7 @@ export interface AuthContextValue {
    * Actualiza los datos del usuario de la sesión (por ejemplo, cuando se edita a sí mismo
    * desde Usuarios). Ignora cualquier usuario que no sea el de la sesión.
    */
-  actualizarUsuario: (datos: Usuario) => void
+  actualizarUsuario: (datos: Usuario | UsuarioAdmin) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

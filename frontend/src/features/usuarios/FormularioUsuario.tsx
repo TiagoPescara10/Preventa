@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 
 import { AccionesFormulario } from '../../components/ui/AccionesFormulario'
 import { AlertaError } from '../../components/ui/AlertaError'
@@ -8,6 +8,7 @@ import { Campo } from '../../components/ui/Campo'
 import { estiloControl } from '../../components/ui/estilos'
 import { Modal } from '../../components/ui/Modal'
 import { aplicarErrorDelBackend } from '../../lib/formularios'
+import { SelectorComercio } from '../clientes/SelectorComercio'
 import { ETIQUETA_ROL, ROLES } from '../../lib/roles'
 import {
   type UsuarioCrearForm,
@@ -18,6 +19,11 @@ import {
 import type { Rol, UsuarioAdmin } from '../../types/usuario'
 import { mensajeParaUsuario } from './mensajes'
 import { useCrearUsuario, useEditarUsuario } from './queries'
+
+/** Lo que espera el backend: `cliente` es el id del comercio solo si el rol es CLIENTE. */
+function idComercio(rol: string, cliente: string): number | null {
+  return rol === 'CLIENTE' && cliente ? Number(cliente) : null
+}
 
 function SelectRol({
   props,
@@ -45,28 +51,34 @@ export function ModalCrearUsuario({ onCerrar }: { onCerrar: () => void }) {
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
   } = useForm<UsuarioCrearForm>({
     resolver: zodResolver(usuarioCrearSchema),
-    defaultValues: { email: '', nombre: '', rol: '' as Rol, password: '' },
+    defaultValues: { email: '', nombre: '', rol: '' as Rol, cliente: '', password: '' },
   })
+  // El selector de comercio solo aparece para el rol Cliente.
+  const rol = useWatch({ control, name: 'rol' })
 
-  const onSubmit = handleSubmit((datos) => {
+  const onSubmit = handleSubmit(({ cliente, ...datos }) => {
     setErrorGeneral(null)
-    crear.mutate(datos, {
-      onSuccess: onCerrar,
-      onError: (error) =>
-        setErrorGeneral(
-          aplicarErrorDelBackend(
-            error,
-            ['email', 'nombre', 'rol', 'password'],
-            setError,
-            mensajeParaUsuario,
+    crear.mutate(
+      { ...datos, cliente: idComercio(datos.rol, cliente) },
+      {
+        onSuccess: onCerrar,
+        onError: (error) =>
+          setErrorGeneral(
+            aplicarErrorDelBackend(
+              error,
+              ['email', 'nombre', 'rol', 'cliente', 'password'],
+              setError,
+              mensajeParaUsuario,
+            ),
           ),
-        ),
-    })
+      },
+    )
   })
 
   return (
@@ -91,6 +103,21 @@ export function ModalCrearUsuario({ onCerrar }: { onCerrar: () => void }) {
         <Campo id="usuario-rol" label="Rol" error={errors.rol?.message}>
           {(props) => <SelectRol props={props} registro={register('rol')} conVacio />}
         </Campo>
+        {rol === 'CLIENTE' && (
+          <Controller
+            control={control}
+            name="cliente"
+            render={({ field }) => (
+              <SelectorComercio
+                id="usuario-cliente"
+                valor={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                error={errors.cliente?.message}
+              />
+            )}
+          />
+        )}
         <Campo
           id="usuario-password"
           label="Contraseña inicial"
@@ -129,23 +156,34 @@ export function ModalEditarUsuario({
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
   } = useForm<UsuarioEditarForm>({
     resolver: zodResolver(usuarioEditarSchema),
-    defaultValues: { nombre: usuario.nombre, rol: usuario.rol },
+    defaultValues: {
+      nombre: usuario.nombre,
+      rol: usuario.rol,
+      cliente: usuario.cliente ? String(usuario.cliente.id) : '',
+    },
   })
+  const rol = useWatch({ control, name: 'rol' })
 
-  const onSubmit = handleSubmit((datos) => {
+  const onSubmit = handleSubmit(({ cliente, ...datos }) => {
     setErrorGeneral(null)
     editar.mutate(
-      { id: usuario.id, datos },
+      { id: usuario.id, datos: { ...datos, cliente: idComercio(datos.rol, cliente) } },
       {
         onSuccess: onCerrar,
         onError: (error) =>
           setErrorGeneral(
-            aplicarErrorDelBackend(error, ['nombre', 'rol'], setError, mensajeParaUsuario),
+            aplicarErrorDelBackend(
+              error,
+              ['nombre', 'rol', 'cliente'],
+              setError,
+              mensajeParaUsuario,
+            ),
           ),
       },
     )
@@ -173,6 +211,22 @@ export function ModalEditarUsuario({
         <Campo id="usuario-rol" label="Rol" error={errors.rol?.message}>
           {(props) => <SelectRol props={props} registro={register('rol')} conVacio={false} />}
         </Campo>
+        {rol === 'CLIENTE' && (
+          <Controller
+            control={control}
+            name="cliente"
+            render={({ field }) => (
+              <SelectorComercio
+                id="usuario-cliente"
+                valor={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                error={errors.cliente?.message}
+                actual={usuario.cliente}
+              />
+            )}
+          />
+        )}
         <AlertaError mensaje={errorGeneral} />
         <AccionesFormulario
           enviando={editar.isPending}

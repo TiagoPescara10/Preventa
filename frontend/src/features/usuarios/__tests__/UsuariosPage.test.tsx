@@ -5,9 +5,11 @@ import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import * as clientesApi from '../../../api/clientes'
 import * as usuariosApi from '../../../api/usuarios'
 import { crearQueryClient } from '../../../lib/queryClient'
 import type { Paginado } from '../../../types/api'
+import type { Cliente } from '../../../types/cliente'
 import type { UsuarioAdmin } from '../../../types/usuario'
 import { AuthContext, type AuthContextValue } from '../../auth/AuthContext'
 import { UsuariosPage } from '../UsuariosPage'
@@ -19,9 +21,11 @@ vi.mock('../../../api/usuarios', () => ({
   activarUsuario: vi.fn(),
   desactivarUsuario: vi.fn(),
 }))
+vi.mock('../../../api/clientes', () => ({ listarClientes: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
 const api = vi.mocked(usuariosApi)
+const clientes = vi.mocked(clientesApi)
 
 function usuario(id: number, datos: Partial<UsuarioAdmin> = {}): UsuarioAdmin {
   return {
@@ -29,6 +33,7 @@ function usuario(id: number, datos: Partial<UsuarioAdmin> = {}): UsuarioAdmin {
     email: `usuario${id}@example.com`,
     nombre: `Usuario ${id}`,
     rol: 'OPERADOR',
+    cliente: null,
     activo: true,
     creado_en: '2026-11-01T10:00:00-03:00',
     actualizado_en: '2026-11-01T10:00:00-03:00',
@@ -38,12 +43,33 @@ function usuario(id: number, datos: Partial<UsuarioAdmin> = {}): UsuarioAdmin {
 
 const YO = usuario(1, { email: 'admin@example.com', nombre: 'Ana Admin', rol: 'ADMIN' })
 const MARTA = usuario(2, { email: 'marta@example.com', nombre: 'Marta Gómez', rol: 'OPERADOR' })
+const ZONA_NORTE = { id: 1, nombre: 'Zona Norte' }
+const DONA_ROSA = { id: 7, nombre_fantasia: 'Almacén Doña Rosa', zona: ZONA_NORTE }
 const ROSA = usuario(3, {
   email: 'rosa@example.com',
-  nombre: 'Almacén Doña Rosa',
+  nombre: 'Rosa Gómez',
   rol: 'CLIENTE',
+  cliente: DONA_ROSA,
   activo: false,
 })
+
+function comercio(id: number, nombre: string): Cliente {
+  return {
+    id,
+    razon_social: `${nombre} S.R.L.`,
+    nombre_fantasia: nombre,
+    cuit: '30-71234567-1',
+    direccion: 'San Martín 450',
+    localidad: 'Villa María',
+    telefono: '0353 452-1234',
+    zona: ZONA_NORTE,
+    activo: true,
+    creado_en: '2026-11-01T10:00:00-03:00',
+    actualizado_en: '2026-11-01T10:00:00-03:00',
+  }
+}
+
+const COMERCIOS = [comercio(7, 'Almacén Doña Rosa'), comercio(8, 'Kiosco Pepe')]
 
 function pagina(results: UsuarioAdmin[], extra: Partial<Paginado<UsuarioAdmin>> = {}) {
   return { count: results.length, next: null, previous: null, results, ...extra }
@@ -63,7 +89,7 @@ function errorHttp(status: number, data?: unknown) {
 
 function renderPagina() {
   const auth: AuthContextValue = {
-    usuario: { id: YO.id, email: YO.email, nombre: YO.nombre, rol: 'ADMIN' },
+    usuario: { id: YO.id, email: YO.email, nombre: YO.nombre, rol: 'ADMIN', comercio: null },
     cargando: false,
     motivoSinSesion: 'sin-sesion',
     login: vi.fn(),
@@ -96,6 +122,12 @@ function ultimaLlamada() {
 beforeEach(() => {
   vi.clearAllMocks()
   api.listarUsuarios.mockResolvedValue(pagina([YO, MARTA, ROSA]))
+  clientes.listarClientes.mockImplementation(async ({ search } = {}) => {
+    const results = COMERCIOS.filter(
+      (c) => !search || c.nombre_fantasia.toLowerCase().includes(search.toLowerCase()),
+    )
+    return { count: results.length, next: null, previous: null, results }
+  })
 })
 
 describe('listado', () => {
@@ -106,7 +138,7 @@ describe('listado', () => {
     const columnas = within(t)
       .getAllByRole('columnheader')
       .map((th) => th.textContent)
-    expect(columnas).toEqual(['Nombre', 'Email', 'Rol', 'Estado', 'Acciones'])
+    expect(columnas).toEqual(['Nombre', 'Email', 'Rol', 'Comercio', 'Estado', 'Acciones'])
 
     const marta = filaDe(t, 'marta@example.com')
     expect(within(marta).getByText('Marta Gómez')).toBeInTheDocument()
@@ -115,6 +147,8 @@ describe('listado', () => {
 
     const rosa = filaDe(t, 'rosa@example.com')
     expect(within(rosa).getByText('Cliente')).toBeInTheDocument()
+    expect(within(rosa).getByText('Almacén Doña Rosa')).toBeInTheDocument()
+    expect(within(marta).getByText('Sin comercio')).toHaveClass('sr-only')
     expect(within(rosa).getByText('Inactivo')).toBeInTheDocument()
     expect(
       within(rosa).getByRole('button', { name: 'Activar rosa@example.com' }),
@@ -279,6 +313,7 @@ describe('crear usuario', () => {
       email: 'nuevo@example.com',
       nombre: 'Nuevo Operador',
       rol: 'OPERADOR',
+      cliente: null,
       password: 'Deposito-2026',
     })
     expect(toast.success).toHaveBeenCalledWith(
@@ -328,7 +363,11 @@ describe('editar usuario', () => {
     await user.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(api.editarUsuario).toHaveBeenCalledWith(2, { nombre: 'Marta G.', rol: 'ADMIN' })
+    expect(api.editarUsuario).toHaveBeenCalledWith(2, {
+      nombre: 'Marta G.',
+      rol: 'ADMIN',
+      cliente: null,
+    })
     expect(toast.success).toHaveBeenCalledWith(
       'Cambios de marta@example.com guardados.',
       expect.anything(),
@@ -450,5 +489,153 @@ describe('activar y desactivar', () => {
     expect(within(dialogo).getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
+  })
+})
+
+describe('comercio del usuario Cliente (HU-03)', () => {
+  async function abrirAlta(user: ReturnType<typeof userEvent.setup>) {
+    await tabla()
+    await user.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
+    return screen.getByRole('dialog', { name: 'Nuevo usuario' })
+  }
+
+  it('el selector de comercio solo aparece con el rol Cliente', async () => {
+    const user = renderPagina()
+    const dialogo = await abrirAlta(user)
+
+    expect(within(dialogo).queryByLabelText('Comercio')).not.toBeInTheDocument()
+    await user.selectOptions(within(dialogo).getByLabelText('Rol'), 'CLIENTE')
+    expect(within(dialogo).getByLabelText('Comercio')).toBeInTheDocument()
+    expect(within(dialogo).getByLabelText('Buscar comercio')).toBeInTheDocument()
+    await user.selectOptions(within(dialogo).getByLabelText('Rol'), 'OPERADOR')
+    expect(within(dialogo).queryByLabelText('Comercio')).not.toBeInTheDocument()
+  })
+
+  it('pide solo comercios activos y busca con debounce', async () => {
+    const user = renderPagina()
+    const dialogo = await abrirAlta(user)
+    await user.selectOptions(within(dialogo).getByLabelText('Rol'), 'CLIENTE')
+    await within(dialogo).findByRole('option', { name: 'Kiosco Pepe · Zona Norte' })
+    expect(clientes.listarClientes).toHaveBeenLastCalledWith({ search: undefined, activo: true })
+    clientes.listarClientes.mockClear()
+
+    await user.type(within(dialogo).getByLabelText('Buscar comercio'), 'rosa')
+
+    await waitFor(() =>
+      expect(
+        within(dialogo).queryByRole('option', { name: /Kiosco Pepe/ }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(clientes.listarClientes).toHaveBeenCalledTimes(1)
+    expect(clientes.listarClientes).toHaveBeenCalledWith({ search: 'rosa', activo: true })
+  })
+
+  it('un Cliente sin comercio no se puede crear (Zod)', async () => {
+    const user = renderPagina()
+    const dialogo = await abrirAlta(user)
+
+    await user.type(within(dialogo).getByLabelText('Email'), 'rosa2@example.com')
+    await user.type(within(dialogo).getByLabelText('Nombre'), 'Rosa')
+    await user.selectOptions(within(dialogo).getByLabelText('Rol'), 'CLIENTE')
+    await user.type(within(dialogo).getByLabelText('Contraseña inicial'), 'Almacen-2026')
+    await user.click(within(dialogo).getByRole('button', { name: 'Crear usuario' }))
+
+    expect(await within(dialogo).findByLabelText('Comercio')).toHaveAccessibleDescription(
+      'Elegí el comercio del usuario',
+    )
+    expect(api.crearUsuario).not.toHaveBeenCalled()
+  })
+
+  it('crea un Cliente con su comercio', async () => {
+    api.crearUsuario.mockResolvedValue(usuario(9, { rol: 'CLIENTE', cliente: DONA_ROSA }))
+    const user = renderPagina()
+    const dialogo = await abrirAlta(user)
+
+    await user.type(within(dialogo).getByLabelText('Email'), 'rosa2@example.com')
+    await user.type(within(dialogo).getByLabelText('Nombre'), 'Rosa')
+    await user.selectOptions(within(dialogo).getByLabelText('Rol'), 'CLIENTE')
+    await within(dialogo).findByRole('option', { name: 'Almacén Doña Rosa · Zona Norte' })
+    await user.selectOptions(within(dialogo).getByLabelText('Comercio'), '7')
+    await user.type(within(dialogo).getByLabelText('Contraseña inicial'), 'Almacen-2026')
+    await user.click(within(dialogo).getByRole('button', { name: 'Crear usuario' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.crearUsuario).toHaveBeenCalledWith({
+      email: 'rosa2@example.com',
+      nombre: 'Rosa',
+      rol: 'CLIENTE',
+      cliente: 7,
+      password: 'Almacen-2026',
+    })
+  })
+
+  it('el error del backend sobre el comercio aparece debajo del selector', async () => {
+    api.crearUsuario.mockRejectedValue(
+      errorHttp(400, {
+        cliente: ['El comercio Kiosco Pepe está inactivo: elegí un comercio activo.'],
+      }),
+    )
+    const user = renderPagina()
+    const dialogo = await abrirAlta(user)
+
+    await user.type(within(dialogo).getByLabelText('Email'), 'pepe@example.com')
+    await user.type(within(dialogo).getByLabelText('Nombre'), 'Pepe')
+    await user.selectOptions(within(dialogo).getByLabelText('Rol'), 'CLIENTE')
+    await within(dialogo).findByRole('option', { name: 'Kiosco Pepe · Zona Norte' })
+    await user.selectOptions(within(dialogo).getByLabelText('Comercio'), '8')
+    await user.type(within(dialogo).getByLabelText('Contraseña inicial'), 'Almacen-2026')
+    await user.click(within(dialogo).getByRole('button', { name: 'Crear usuario' }))
+
+    expect(await within(dialogo).findByLabelText('Comercio')).toHaveAccessibleDescription(
+      'El comercio Kiosco Pepe está inactivo: elegí un comercio activo.',
+    )
+    expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('al editar un Cliente muestra su comercio y al pasarlo a Operador lo desvincula', async () => {
+    api.editarUsuario.mockResolvedValue({ ...ROSA, rol: 'OPERADOR', cliente: null })
+    const user = renderPagina()
+    await user.click(
+      within(filaDe(await tabla(), 'rosa@example.com')).getByRole('button', {
+        name: 'Editar rosa@example.com',
+      }),
+    )
+    const dialogo = screen.getByRole('dialog', { name: 'Editar usuario' })
+
+    expect(within(dialogo).getByLabelText('Comercio')).toHaveDisplayValue(
+      'Almacén Doña Rosa · Zona Norte',
+    )
+    await user.selectOptions(within(dialogo).getByLabelText('Rol'), 'OPERADOR')
+    await user.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() =>
+      expect(api.editarUsuario).toHaveBeenCalledWith(3, {
+        nombre: 'Rosa Gómez',
+        rol: 'OPERADOR',
+        cliente: null,
+      }),
+    )
+  })
+
+  it('al editar se conserva el comercio actual aunque la busqueda no lo traiga', async () => {
+    api.editarUsuario.mockResolvedValue(ROSA)
+    clientes.listarClientes.mockResolvedValue({ count: 0, next: null, previous: null, results: [] })
+    const user = renderPagina()
+    await user.click(
+      within(filaDe(await tabla(), 'rosa@example.com')).getByRole('button', {
+        name: 'Editar rosa@example.com',
+      }),
+    )
+    const dialogo = screen.getByRole('dialog', { name: 'Editar usuario' })
+
+    await user.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() =>
+      expect(api.editarUsuario).toHaveBeenCalledWith(3, {
+        nombre: 'Rosa Gómez',
+        rol: 'CLIENTE',
+        cliente: 7,
+      }),
+    )
   })
 })

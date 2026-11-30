@@ -46,7 +46,13 @@ describe('api de usuarios', () => {
   it('crear, editar, activar y desactivar usan el metodo y la ruta del backend', async () => {
     const adapter = simularServidor({ id: 7 })
 
-    await crearUsuario({ email: 'a@b.com', nombre: 'A', rol: 'OPERADOR', password: 'x' })
+    await crearUsuario({
+      email: 'a@b.com',
+      nombre: 'A',
+      rol: 'OPERADOR',
+      cliente: null,
+      password: 'x',
+    })
     await editarUsuario(7, { nombre: 'B' })
     await desactivarUsuario(7)
     await activarUsuario(7)

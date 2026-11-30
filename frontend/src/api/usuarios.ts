@@ -16,6 +16,8 @@ export interface DatosCrearUsuario {
   email: string
   nombre: string
   rol: Rol
+  /** Id del comercio: obligatorio si el rol es CLIENTE; null para los demás. */
+  cliente: number | null
   password: string
 }
 
@@ -23,6 +25,8 @@ export interface DatosCrearUsuario {
 export interface DatosEditarUsuario {
   nombre?: string
   rol?: Rol
+  /** Si pasa de CLIENTE a otro rol sin mandarlo, el backend lo desvincula solo. */
+  cliente?: number | null
 }
 
 const RUTA = '/usuarios/'

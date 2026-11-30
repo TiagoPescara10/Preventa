@@ -22,9 +22,18 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: v
 
 const api = vi.mocked(authApi)
 
+const COMERCIO = { id: 5, nombre_fantasia: 'Almacén Prueba', zona: { id: 1, nombre: 'Zona Norte' } }
+
 function renderComo(rol: Rol, ruta: string) {
   api.refresh.mockResolvedValue('access')
-  api.me.mockResolvedValue({ id: 1, email: 'ana@example.com', nombre: 'Ana Pérez', rol })
+  api.me.mockResolvedValue({
+    id: 1,
+    email: 'ana@example.com',
+    nombre: 'Ana Pérez',
+    rol,
+    comercio: rol === 'CLIENTE' ? COMERCIO : null,
+  })
+
   const router = createMemoryRouter(rutas, { initialEntries: [ruta] })
   render(
     <QueryClientProvider client={crearQueryClient()}>
@@ -97,6 +106,21 @@ describe('menu por rol', () => {
     expect(within(encabezado).getByText('Ana Pérez')).toBeInTheDocument()
     expect(within(encabezado).getByText('Operador')).toBeInTheDocument()
     expect(within(encabezado).getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
+  })
+
+  it('a un Cliente le muestra el nombre de su comercio en el encabezado', async () => {
+    renderComo('CLIENTE', '/catalogo')
+
+    const encabezado = await screen.findByRole('banner')
+    expect(within(encabezado).getByText('Cliente · Almacén Prueba')).toBeInTheDocument()
+  })
+
+  it('a Administrador y Operador no les muestra comercio', async () => {
+    renderComo('OPERADOR', '/panel')
+
+    const encabezado = await screen.findByRole('banner')
+    expect(within(encabezado).getByText('Operador')).toBeInTheDocument()
+    expect(within(encabezado).queryByText(/·/)).not.toBeInTheDocument()
   })
 
   it('marca el item activo', async () => {

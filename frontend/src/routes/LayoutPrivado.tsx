@@ -83,6 +83,11 @@ export function LayoutPrivado() {
   // Sin sesión no hay menú: ProtectedRoute redirige al login.
   if (!usuario) return <Outlet />
 
+  // Un Cliente ve también el nombre de su comercio, por ejemplo "Cliente · Almacén Prueba".
+  const quien = usuario.comercio
+    ? `${ETIQUETA_ROL[usuario.rol]} · ${usuario.comercio.nombre_fantasia}`
+    : ETIQUETA_ROL[usuario.rol]
+
   return (
     <div className="min-h-dvh bg-slate-50">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
@@ -106,8 +111,7 @@ export function LayoutPrivado() {
               className="absolute inset-x-0 top-full border-b border-slate-200 bg-white px-4 py-3 shadow-md md:hidden"
             >
               <p className="mb-2 text-sm text-slate-600 sm:hidden">
-                <span className="font-medium text-slate-900">{usuario.nombre}</span> ·{' '}
-                {ETIQUETA_ROL[usuario.rol]}
+                <span className="font-medium text-slate-900">{usuario.nombre}</span> · {quien}
               </p>
               <Menu rol={usuario.rol} onNavegar={() => setMenuAbierto(false)} />
             </nav>
@@ -116,9 +120,9 @@ export function LayoutPrivado() {
           <span className="text-lg font-semibold text-slate-900">Preventa</span>
 
           <div className="ml-auto flex items-center gap-3">
-            <p className="hidden text-right text-sm leading-tight sm:block">
-              <span className="block font-medium text-slate-900">{usuario.nombre}</span>
-              <span className="block text-slate-500">{ETIQUETA_ROL[usuario.rol]}</span>
+            <p className="hidden max-w-xs text-right text-sm leading-tight sm:block">
+              <span className="block truncate font-medium text-slate-900">{usuario.nombre}</span>
+              <span className="block truncate text-slate-500">{quien}</span>
             </p>
             <BotonCerrarSesion />
           </div>
