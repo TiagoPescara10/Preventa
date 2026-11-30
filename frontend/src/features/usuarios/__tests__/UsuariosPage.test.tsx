@@ -63,6 +63,7 @@ function comercio(id: number, nombre: string): Cliente {
     localidad: 'Villa María',
     telefono: '0353 452-1234',
     zona: ZONA_NORTE,
+    lista_precios: { id: 1, nombre: 'Minorista' },
     activo: true,
     creado_en: '2026-11-01T10:00:00-03:00',
     actualizado_en: '2026-11-01T10:00:00-03:00',

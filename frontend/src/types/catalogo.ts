@@ -27,3 +27,25 @@ export interface Producto {
   creado_en: string
   actualizado_en: string
 }
+
+/** Lista de precios tal como la devuelve /api/v1/listas-precios/. */
+export interface ListaPrecios {
+  id: number
+  nombre: string
+  activo: boolean
+  creado_en: string
+  actualizado_en: string
+}
+
+/** Lista de precios dentro de otro recurso (cliente). */
+export interface ListaPreciosResumen {
+  id: number
+  nombre: string
+}
+
+/** Un producto con su precio en una lista: null si no está en la lista. */
+export interface PrecioDeLista {
+  producto: Producto
+  /** Decimal como texto, por ejemplo "38500.00". */
+  precio: string | null
+}

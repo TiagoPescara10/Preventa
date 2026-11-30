@@ -1,3 +1,5 @@
+import type { ListaPreciosResumen } from './catalogo'
+
 /** Zona dentro de otro recurso (cliente, comercio del usuario). */
 export interface ZonaResumen {
   id: number
@@ -22,6 +24,7 @@ export interface Cliente {
   localidad: string
   telefono: string
   zona: ZonaResumen
+  lista_precios: ListaPreciosResumen
   activo: boolean
   creado_en: string
   actualizado_en: string

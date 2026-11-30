@@ -175,9 +175,9 @@ describe('proteccion de rutas por rol', () => {
   })
 
   it('una seccion sin pagina muestra el placeholder', async () => {
-    renderComo('ADMIN', SECCIONES.listasPrecios.ruta)
+    renderComo('ADMIN', SECCIONES.pedidos.ruta)
 
-    expect(await screen.findByRole('heading', { name: 'Listas de precios' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pedidos' })).toBeInTheDocument()
     expect(screen.getByText('Próximamente.')).toBeInTheDocument()
   })
 })

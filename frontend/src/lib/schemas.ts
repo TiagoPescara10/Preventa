@@ -98,6 +98,8 @@ export const clienteSchema = z.object({
   telefono: texto('el teléfono', 30),
   /** Id de la zona como texto (valor del select). */
   zona: z.string().min(1, 'Elegí una zona'),
+  /** Id de la lista de precios como texto (valor del select). */
+  lista_precios: z.string().min(1, 'Elegí una lista de precios'),
 })
 
 export type ClienteForm = z.infer<typeof clienteSchema>
@@ -140,3 +142,10 @@ export type ProductoForm = z.infer<typeof productoSchema>
 export const stockSchema = z.object({ stock_disponible: stock })
 
 export type StockForm = z.infer<typeof stockSchema>
+
+/** Alta y edición de lista de precios: nombre de hasta 100 caracteres, como el backend. */
+export const listaSchema = z.object({
+  nombre: texto('el nombre de la lista', 100),
+})
+
+export type ListaForm = z.infer<typeof listaSchema>

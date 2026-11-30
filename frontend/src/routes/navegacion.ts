@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 
 import { CatalogoPage } from '../features/catalogo/CatalogoPage'
 import { ClientesPage } from '../features/clientes/ClientesPage'
+import { ListasPreciosPage } from '../features/listasPrecios/ListasPreciosPage'
 import { ProductosPage } from '../features/productos/ProductosPage'
 import { PanelPage } from '../features/panel/PanelPage'
 import { MisPedidosPage } from '../features/pedidos/MisPedidosPage'
@@ -31,7 +32,11 @@ export const SECCIONES = {
   clientes: { ruta: '/clientes', etiqueta: 'Clientes', Pagina: ClientesPage },
   zonas: { ruta: '/zonas', etiqueta: 'Zonas', Pagina: ZonasPage },
   productos: { ruta: '/productos', etiqueta: 'Productos', Pagina: ProductosPage },
-  listasPrecios: { ruta: '/listas-precios', etiqueta: 'Listas de precios' },
+  listasPrecios: {
+    ruta: '/listas-precios',
+    etiqueta: 'Listas de precios',
+    Pagina: ListasPreciosPage,
+  },
   usuarios: { ruta: '/usuarios', etiqueta: 'Usuarios', Pagina: UsuariosPage },
 } satisfies Record<string, Seccion>
 

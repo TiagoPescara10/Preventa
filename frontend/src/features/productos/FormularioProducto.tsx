@@ -8,6 +8,7 @@ import { AlertaError } from '../../components/ui/AlertaError'
 import { Campo } from '../../components/ui/Campo'
 import { estiloControl } from '../../components/ui/estilos'
 import { Modal } from '../../components/ui/Modal'
+import { SelectActivas } from '../../components/ui/SelectActivas'
 import { aplicarErrorDelBackend } from '../../lib/formularios'
 import { type ProductoForm, productoSchema } from '../../lib/schemas'
 import type { Producto } from '../../types/catalogo'
@@ -32,11 +33,7 @@ function aDatosProducto(form: ProductoForm): DatosProducto {
   }
 }
 
-/**
- * Selector de categoría: solo categorías activas (RN-09), más la actual si se edita y
- * ya no lo está. Es controlado para que muestre la elegida aunque las opciones lleguen
- * después.
- */
+/** Categoría: solo activas (RN-09), más la actual si se edita y ya no lo está. */
 function SelectCategoria({
   props,
   campo,
@@ -47,32 +44,21 @@ function SelectCategoria({
   actual?: Producto['categoria']
 }) {
   const categorias = useCategorias({ activo: true })
-  const activas = categorias.data ?? []
-  const incluirActual = actual && !activas.some((c) => c.id === actual.id)
   return (
-    <select
-      className={estiloControl}
-      {...props}
-      value={campo.value}
-      onChange={(e) => campo.onChange(e.target.value)}
-      onBlur={campo.onBlur}
-    >
-      <option value="">
-        {categorias.isPending
-          ? 'Cargando categorías…'
-          : categorias.isError
-            ? 'No se pudieron cargar las categorías'
-            : activas.length === 0 && !incluirActual
-              ? 'No hay categorías activas: creá una en Categorías'
-              : 'Elegí una categoría'}
-      </option>
-      {incluirActual && <option value={String(actual.id)}>{actual.nombre} (inactiva)</option>}
-      {activas.map((c) => (
-        <option key={c.id} value={String(c.id)}>
-          {c.nombre}
-        </option>
-      ))}
-    </select>
+    <SelectActivas
+      props={props}
+      campo={campo}
+      activas={categorias.data}
+      cargando={categorias.isPending}
+      conError={categorias.isError}
+      actual={actual}
+      textos={{
+        cargando: 'Cargando categorías…',
+        error: 'No se pudieron cargar las categorías',
+        vacio: 'No hay categorías activas: creá una en Categorías',
+        elegir: 'Elegí una categoría',
+      }}
+    />
   )
 }
 
