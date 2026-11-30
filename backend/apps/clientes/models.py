@@ -1,4 +1,4 @@
-"""Modelos de la app clientes: Zona (y Cliente en la HU-05).
+"""Modelos de la app clientes: Zona y Cliente (el comercio).
 
 Se definen extendiendo core.models.TimeStampedModel / SoftDeleteModel.
 """
@@ -9,6 +9,7 @@ from django.db import models
 from django.db.models.functions import Lower
 
 from core.models import SoftDeleteModel
+from core.validators import validar_cuit
 
 
 class DiaSemana(models.IntegerChoices):
@@ -70,3 +71,35 @@ class Zona(SoftDeleteModel):
 
     def __str__(self):
         return self.nombre
+
+
+class Cliente(SoftDeleteModel):
+    """Un comercio (almacén) que hace pedidos. Puede tener varios usuarios de rol CLIENTE.
+
+    - El CUIT se guarda normalizado (XX-XXXXXXXX-X) y es único.
+    - La zona está protegida: no se puede borrar una zona con clientes.
+    - Baja lógica (RN-09): un cliente inactivo no puede crear pedidos.
+    """
+
+    razon_social = models.CharField(max_length=150)
+    nombre_fantasia = models.CharField("nombre de fantasía", max_length=150)
+    cuit = models.CharField(
+        "CUIT",
+        max_length=13,
+        unique=True,
+        validators=[validar_cuit],
+        error_messages={"unique": "Ya existe un cliente con este CUIT."},
+    )
+    direccion = models.CharField("dirección", max_length=200)
+    localidad = models.CharField(max_length=100)
+    telefono = models.CharField("teléfono", max_length=30)
+    zona = models.ForeignKey(Zona, on_delete=models.PROTECT, related_name="clientes")
+    # TODO(HU-07): FK a catalogo.ListaPrecios (protegida) cuando exista la lista de precios.
+
+    class Meta:
+        verbose_name = "cliente"
+        verbose_name_plural = "clientes"
+        ordering = ["nombre_fantasia", "id"]
+
+    def __str__(self):
+        return f"{self.nombre_fantasia} ({self.cuit})"
