@@ -101,3 +101,42 @@ export const clienteSchema = z.object({
 })
 
 export type ClienteForm = z.infer<typeof clienteSchema>
+
+/** Alta y edición de categoría: nombre de hasta 100 caracteres, como el backend. */
+export const categoriaSchema = z.object({
+  nombre: texto('el nombre de la categoría', 100),
+})
+
+export type CategoriaForm = z.infer<typeof categoriaSchema>
+
+/** Tope del stock en el backend (el entero de Postgres). */
+export const STOCK_MAXIMO = 2_147_483_647
+
+/** Stock como texto (valor del input): entero >= 0, sin decimales ni signo. */
+const stock = z
+  .string()
+  .trim()
+  .min(1, 'Ingresá el stock')
+  .refine((v) => !v.startsWith('-'), 'El stock no puede ser negativo')
+  .refine((v) => /^\d+$/.test(v), 'El stock tiene que ser un número entero')
+  .refine((v) => Number(v) <= STOCK_MAXIMO, 'El stock es demasiado grande')
+
+/**
+ * Alta y edición de producto, con las mismas reglas que el backend. El stock inicial
+ * solo se usa al crear; al editar el stock se cambia con "Actualizar stock".
+ */
+export const productoSchema = z.object({
+  codigo: texto('el código', 30),
+  nombre: texto('el nombre', 150),
+  presentacion: texto('la presentación', 100),
+  /** Id de la categoría como texto (valor del select). */
+  categoria: z.string().min(1, 'Elegí una categoría'),
+  stock_disponible: stock,
+})
+
+export type ProductoForm = z.infer<typeof productoSchema>
+
+/** Modal "Actualizar stock": el nuevo valor absoluto. */
+export const stockSchema = z.object({ stock_disponible: stock })
+
+export type StockForm = z.infer<typeof stockSchema>
