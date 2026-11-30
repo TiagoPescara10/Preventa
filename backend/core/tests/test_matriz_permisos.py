@@ -300,6 +300,7 @@ MATRIZ = [
         todos_autenticados(),
         body=lambda ctx: {"lista": ctx.lista.pk},
     ),
+    Fila("listas para elegir en el catálogo", "get", "catalogo-listas", admin_y_operador_leen()),
     Fila(
         "escribir en el catálogo (es solo lectura)",
         "post",

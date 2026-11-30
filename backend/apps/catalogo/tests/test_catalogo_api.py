@@ -18,6 +18,7 @@ pytestmark = pytest.mark.django_db
 
 URL = reverse("catalogo-list")
 URL_CATEGORIAS = reverse("catalogo-categorias")
+URL_LISTAS = reverse("catalogo-listas")
 
 
 @pytest.fixture
@@ -263,3 +264,24 @@ def test_categorias_del_catalogo_de_la_lista_elegida(catalogo, mayorista):
     response = api_de(UsuarioFactory(rol=Rol.OPERADOR)).get(URL_CATEGORIAS, {"lista": mayorista.pk})
 
     assert [c["nombre"] for c in response.data] == ["Almacén", "Pastas"]
+
+
+# --- listas para elegir ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("rol", [Rol.ADMIN, Rol.OPERADOR])
+def test_admin_y_operador_ven_todas_las_listas_para_elegir(rol, minorista, mayorista):
+    inactiva = ListaPreciosFactory(nombre="Vieja", activo=False)
+
+    response = api_de(UsuarioFactory(rol=rol)).get(URL_LISTAS)
+
+    assert response.status_code == 200
+    assert response.data == [
+        {"id": mayorista.pk, "nombre": "Mayorista", "activo": True},
+        {"id": minorista.pk, "nombre": "Minorista", "activo": True},
+        {"id": inactiva.pk, "nombre": "Vieja", "activo": False},
+    ]
+
+
+def test_el_cliente_no_elige_lista(api_cliente):
+    assert api_cliente.get(URL_LISTAS).status_code == 403

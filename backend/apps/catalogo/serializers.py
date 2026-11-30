@@ -318,6 +318,15 @@ class CatalogoFiltroSerializer(serializers.Serializer):
                 self.fields.pop(nombre)
 
 
+class ListaDelCatalogoSerializer(serializers.ModelSerializer):
+    """Lista de precios para el selector del catálogo (ADMIN y OPERADOR)."""
+
+    class Meta:
+        model = ListaPrecios
+        fields = ["id", "nombre", "activo"]
+        read_only_fields = fields
+
+
 class CatalogoItemSerializer(serializers.ModelSerializer):
     """Un producto del catálogo para el CLIENTE: precio de su lista y si hay stock, sin
     la cantidad."""
