@@ -6,12 +6,11 @@ import pytest
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.clientes import selectors
 from apps.clientes.models import Zona
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
 
-from .factories import ZonaFactory
+from .factories import ClienteFactory, ZonaFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -244,16 +243,16 @@ def test_desactivar_y_activar_zona(api_admin):
     assert response.data["activo"] is True
 
 
-def test_rn09_desactivar_zona_con_clientes_activos_devuelve_409(api_admin, monkeypatch):
-    # TODO(HU-05): reemplazar el monkeypatch por clientes activos reales de la zona.
+def test_rn09_desactivar_zona_con_clientes_activos_devuelve_409(api_admin):
     zona = ZonaFactory(nombre="Zona Norte")
-    monkeypatch.setattr(selectors, "contar_clientes_activos", lambda z: 2)
+    ClienteFactory.create_batch(2, zona=zona)
 
     response = api_admin.post(url_zona(zona, "desactivar"))
 
     assert response.status_code == 409
     assert response.data["codigo"] == "RN-09"
     assert "Zona Norte" in response.data["detalle"]
+    assert "2 cliente(s) activo(s)" in response.data["detalle"]
     zona.refresh_from_db()
     assert zona.activo
 

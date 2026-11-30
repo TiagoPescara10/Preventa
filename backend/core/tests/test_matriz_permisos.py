@@ -16,7 +16,7 @@ from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
-from apps.clientes.tests.factories import ZonaFactory
+from apps.clientes.tests.factories import ClienteFactory, ZonaFactory
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
 
@@ -50,6 +50,8 @@ class Contexto:
 
     otro_usuario: object
     zona: object
+    cliente_propio: object  # comercio del usuario CLIENTE que hace el request
+    cliente_ajeno: object
 
 
 @dataclass
@@ -68,6 +70,14 @@ def _otro(ctx):
 
 def _zona(ctx):
     return [ctx.zona.pk]
+
+
+def _cliente_ajeno(ctx):
+    return [ctx.cliente_ajeno.pk]
+
+
+def _cliente_propio(ctx):
+    return [ctx.cliente_propio.pk]
 
 
 MATRIZ = [
@@ -123,6 +133,42 @@ MATRIZ = [
     ),
     Fila("desactivar zona", "post", "zona-desactivar", solo_admin(), args=_zona),
     Fila("activar zona", "post", "zona-activar", solo_admin(), args=_zona),
+    # --- ABM de clientes: escribe Administrador; Operador solo ve; Cliente solo el suyo ---
+    Fila("listar clientes", "get", "cliente-list", admin_y_operador_leen()),
+    Fila(
+        "crear cliente",
+        "post",
+        "cliente-list",
+        solo_admin(201),
+        body=lambda ctx: {
+            "razon_social": "Rosa Gómez S.R.L.",
+            "nombre_fantasia": "Almacén Doña Rosa",
+            "cuit": "30-71234567-1",
+            "direccion": "San Martín 450",
+            "localidad": "Villa María",
+            "telefono": "0353 452-1234",
+            "zona": ctx.zona.pk,
+        },
+    ),
+    # RN-12: un Cliente ve su comercio; uno ajeno le da 404 para no revelar que existe.
+    Fila("ver mi comercio", "get", "cliente-detail", todos_autenticados(), args=_cliente_propio),
+    Fila(
+        "ver cliente ajeno",
+        "get",
+        "cliente-detail",
+        esperado(200, 200, 404),
+        args=_cliente_ajeno,
+    ),
+    Fila(
+        "editar cliente",
+        "patch",
+        "cliente-detail",
+        solo_admin(),
+        args=_cliente_ajeno,
+        body=lambda ctx: {"telefono": "351 555-0000"},
+    ),
+    Fila("desactivar cliente", "post", "cliente-desactivar", solo_admin(), args=_cliente_ajeno),
+    Fila("activar cliente", "post", "cliente-activar", solo_admin(), args=_cliente_ajeno),
 ]
 
 # Rutas que a propósito no requieren autenticación.
@@ -139,10 +185,15 @@ CASOS = [
 @pytest.mark.django_db
 @pytest.mark.parametrize(("fila", "rol"), CASOS)
 def test_matriz_de_permisos(fila, rol):
-    ctx = Contexto(otro_usuario=UsuarioFactory(rol=Rol.OPERADOR), zona=ZonaFactory())
+    ctx = Contexto(
+        otro_usuario=UsuarioFactory(rol=Rol.OPERADOR),
+        zona=ZonaFactory(),
+        cliente_propio=ClienteFactory(),
+        cliente_ajeno=ClienteFactory(),
+    )
     api = APIClient()
     if rol != ANONIMO:
-        user = UsuarioFactory(rol=rol)
+        user = UsuarioFactory(rol=rol, cliente=ctx.cliente_propio if rol == Rol.CLIENTE else None)
         api.credentials(HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(user)}")
 
     url = reverse(fila.ruta, args=fila.args(ctx))

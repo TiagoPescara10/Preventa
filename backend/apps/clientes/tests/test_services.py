@@ -10,7 +10,7 @@ from apps.clientes import selectors, services
 from apps.clientes.models import DiaSemana, Zona
 from core.exceptions import ConflictoError
 
-from .factories import ZonaFactory
+from .factories import ClienteFactory, ZonaFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -90,10 +90,10 @@ def test_rn09_desactivar_es_idempotente():
     assert not zona.activo
 
 
-def test_rn09_no_se_puede_desactivar_una_zona_con_clientes_activos(monkeypatch):
-    # TODO(HU-05): reemplazar el monkeypatch por clientes activos reales de la zona.
+def test_rn09_no_se_puede_desactivar_una_zona_con_clientes_activos():
     zona = ZonaFactory(nombre="Zona Norte")
-    monkeypatch.setattr(selectors, "contar_clientes_activos", lambda z: 3)
+    ClienteFactory.create_batch(3, zona=zona)
+    ClienteFactory(zona=zona, activo=False)  # los inactivos no cuentan
 
     with pytest.raises(ConflictoError) as error:
         services.desactivar_zona(zona=zona)
@@ -106,8 +106,23 @@ def test_rn09_no_se_puede_desactivar_una_zona_con_clientes_activos(monkeypatch):
     assert zona.activo
 
 
-def test_rn09_hoy_ninguna_zona_tiene_clientes_activos():
-    # TODO(HU-05): con el modelo Cliente, este selector cuenta los clientes reales.
+def test_rn09_se_puede_desactivar_una_zona_con_solo_clientes_inactivos():
+    zona = ZonaFactory()
+    ClienteFactory(zona=zona, activo=False)
+
+    services.desactivar_zona(zona=zona)
+
+    zona.refresh_from_db()
+    assert not zona.activo
+
+
+def test_contar_clientes_activos_solo_cuenta_los_activos_de_la_zona():
+    zona = ZonaFactory()
+    ClienteFactory.create_batch(2, zona=zona)
+    ClienteFactory(zona=zona, activo=False)
+    ClienteFactory()  # de otra zona
+
+    assert selectors.contar_clientes_activos(zona) == 2
     assert selectors.contar_clientes_activos(ZonaFactory()) == 0
 
 
