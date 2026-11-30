@@ -26,7 +26,7 @@ export interface Seccion {
 export const SECCIONES = {
   panel: { ruta: '/panel', etiqueta: 'Panel', Pagina: PanelPage },
   pedidos: { ruta: '/pedidos', etiqueta: 'Pedidos' },
-  // ADMIN y OPERADOR ven cualquier lista; el selector de lista llega en los Sprints 3 y 4.
+  // El CLIENTE ve su lista; ADMIN y OPERADOR eligen cualquier lista arriba.
   catalogo: { ruta: '/catalogo', etiqueta: 'Catálogo', Pagina: CatalogoPage },
   misPedidos: { ruta: '/mis-pedidos', etiqueta: 'Mis pedidos', Pagina: MisPedidosPage },
   clientes: { ruta: '/clientes', etiqueta: 'Clientes', Pagina: ClientesPage },
