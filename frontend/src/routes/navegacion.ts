@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import { CatalogoPage } from '../features/catalogo/CatalogoPage'
 import { PanelPage } from '../features/panel/PanelPage'
 import { MisPedidosPage } from '../features/pedidos/MisPedidosPage'
+import { UsuariosPage } from '../features/usuarios/UsuariosPage'
 import type { Rol } from '../types/usuario'
 
 /**
@@ -28,7 +29,7 @@ export const SECCIONES = {
   zonas: { ruta: '/zonas', etiqueta: 'Zonas' },
   productos: { ruta: '/productos', etiqueta: 'Productos' },
   listasPrecios: { ruta: '/listas-precios', etiqueta: 'Listas de precios' },
-  usuarios: { ruta: '/usuarios', etiqueta: 'Usuarios' },
+  usuarios: { ruta: '/usuarios', etiqueta: 'Usuarios', Pagina: UsuariosPage },
 } satisfies Record<string, Seccion>
 
 export type SeccionId = keyof typeof SECCIONES
@@ -47,12 +48,6 @@ export const MENU_POR_ROL: Record<Rol, readonly SeccionId[]> = {
   ],
   OPERADOR: ['panel', 'pedidos', 'catalogo', 'clientes', 'productos'],
   CLIENTE: ['catalogo', 'misPedidos'],
-}
-
-export const ETIQUETA_ROL: Record<Rol, string> = {
-  ADMIN: 'Administrador',
-  OPERADOR: 'Operador',
-  CLIENTE: 'Cliente',
 }
 
 const ROLES = Object.keys(MENU_POR_ROL) as Rol[]
