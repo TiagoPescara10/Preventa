@@ -12,7 +12,7 @@ def listar_usuarios(
 
     `busqueda` busca en email o nombre (sin distinguir mayúsculas).
     """
-    usuarios = Usuario.objects.all()
+    usuarios = Usuario.objects.select_related("cliente__zona")
     if busqueda:
         usuarios = usuarios.filter(Q(email__icontains=busqueda) | Q(nombre__icontains=busqueda))
     if rol:

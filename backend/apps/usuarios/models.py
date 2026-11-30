@@ -2,6 +2,7 @@
 
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -58,7 +59,8 @@ class Usuario(AbstractUser, TimeStampedModel):
     - Login con email (sin username). El email se guarda en minúsculas y es único
       sin distinguir mayúsculas, también en la base de datos (#105).
     - `is_active` de AbstractUser es el indicador "activo" (baja lógica, RN-09).
-    - El vínculo con Cliente (obligatorio si rol == CLIENTE) se agrega en un sprint posterior.
+    - Un usuario CLIENTE pertenece a un comercio (`cliente`); ADMIN y OPERADOR no tienen.
+      Lo exige un CHECK en la base; services.py y clean() (admin) dan el mensaje claro.
     """
 
     username = None
@@ -68,6 +70,14 @@ class Usuario(AbstractUser, TimeStampedModel):
     email = models.EmailField("email", unique=True)
     nombre = models.CharField(max_length=150)
     rol = models.CharField(max_length=10, choices=Rol.choices, default=Rol.CLIENTE)
+    cliente = models.ForeignKey(
+        "clientes.Cliente",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="usuarios",
+        help_text="Comercio del usuario. Obligatorio si el rol es Cliente.",
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["nombre"]
@@ -84,10 +94,29 @@ class Usuario(AbstractUser, TimeStampedModel):
                 name="usuario_email_unico_sin_mayusculas",
                 violation_error_message="Ya existe un usuario con este email.",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(rol=Rol.CLIENTE, cliente__isnull=False)
+                    | (~models.Q(rol=Rol.CLIENTE) & models.Q(cliente__isnull=True))
+                ),
+                name="usuario_cliente_solo_y_siempre_con_comercio",
+                violation_error_message=(
+                    "Un usuario Cliente tiene que tener comercio y los demás roles no."
+                ),
+            ),
         ]
 
     def __str__(self):
         return self.email
+
+    def clean(self):
+        super().clean()
+        # Import diferido: services importa este módulo.
+        from .services import error_vinculo_cliente
+
+        error = error_vinculo_cliente(self.rol, self.cliente_id)
+        if error:
+            raise ValidationError({"cliente": error})
 
     def save(self, *args, **kwargs):
         # Cubre todos los caminos de escritura (admin, factories, .save() directo),

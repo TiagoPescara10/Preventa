@@ -3,7 +3,7 @@
 import pytest
 from django.db import IntegrityError, connection, transaction
 
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import Rol, Usuario
 
 from .factories import UsuarioFactory
 
@@ -14,7 +14,9 @@ pytestmark = pytest.mark.django_db
 
 
 def test_create_user_normaliza_el_email_a_minusculas_y_sin_espacios():
-    user = Usuario.objects.create_user(email="  Ana.Perez@Example.COM ", password="x", nombre="Ana")
+    user = Usuario.objects.create_user(
+        email="  Ana.Perez@Example.COM ", password="x", nombre="Ana", rol=Rol.OPERADOR
+    )
 
     assert user.email == "ana.perez@example.com"
 
