@@ -34,7 +34,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: v
 const api = vi.mocked(authApi)
 
 function usuarioCon(rol: Rol): Usuario {
-  return { id: 1, email: 'ana@example.com', nombre: 'Ana Pérez', rol }
+  return { id: 1, email: 'ana@example.com', nombre: 'Ana Pérez', rol, comercio: null }
 }
 
 const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig

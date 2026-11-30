@@ -5,7 +5,7 @@ import * as authApi from '../../api/auth'
 import { onSesionExpirada } from '../../api/client'
 import { MENSAJES } from '../../lib/errores'
 import { notificar } from '../../lib/notificaciones'
-import type { Usuario } from '../../types/usuario'
+import type { Usuario, UsuarioAdmin } from '../../types/usuario'
 import { AuthContext, type AuthContextValue, type MotivoSinSesion } from './AuthContext'
 
 interface Estado {
@@ -80,11 +80,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient])
 
-  const actualizarUsuario = useCallback((datos: Usuario) => {
+  const actualizarUsuario = useCallback((datos: Usuario | UsuarioAdmin) => {
     setEstado((previo) => {
       if (previo.usuario?.id !== datos.id) return previo
       const { id, email, nombre, rol } = datos
-      return { ...previo, usuario: { id, email, nombre, rol } }
+      // Gestión de usuarios lo llama `cliente`; /me, `comercio`. Es el mismo resumen.
+      const comercio = 'cliente' in datos ? datos.cliente : datos.comercio
+      return { ...previo, usuario: { id, email, nombre, rol, comercio } }
     })
   }, [])
 

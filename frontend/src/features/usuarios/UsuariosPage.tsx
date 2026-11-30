@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { estiloControl } from '../../components/ui/estilos'
 import { EtiquetaEstado } from '../../components/ui/EtiquetaEstado'
+import { Paginacion } from '../../components/ui/Paginacion'
 import { Spinner } from '../../components/ui/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useDebounce } from '../../hooks/useDebounce'
+import { usePaginaSegunFiltros } from '../../hooks/usePaginaSegunFiltros'
 import { traducirError } from '../../lib/errores'
 import { ETIQUETA_ROL, ROLES } from '../../lib/roles'
 import type { Rol, UsuarioAdmin } from '../../types/usuario'
@@ -22,6 +24,16 @@ type Dialogo =
   | { tipo: 'editar'; usuario: UsuarioAdmin }
   | { tipo: 'estado'; usuario: UsuarioAdmin }
   | null
+
+/** Guion para la celda vacía, leído como "Sin comercio". */
+function SinComercio() {
+  return (
+    <>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">Sin comercio</span>
+    </>
+  )
+}
 
 function Acciones({
   usuario,
@@ -62,18 +74,10 @@ export function UsuariosPage() {
   const [busqueda, setBusqueda] = useState('')
   const [rol, setRol] = useState<Rol | ''>('')
   const [estado, setEstado] = useState<FiltroEstado>('')
-  const [pagina, setPagina] = useState(1)
   const [dialogo, setDialogo] = useState<Dialogo>(null)
 
   const busquedaDemorada = useDebounce(busqueda, 300)
-
-  // Cualquier cambio de filtro vuelve a la primera página.
-  const claveFiltros = `${busquedaDemorada}|${rol}|${estado}`
-  const [claveAnterior, setClaveAnterior] = useState(claveFiltros)
-  if (claveAnterior !== claveFiltros) {
-    setClaveAnterior(claveFiltros)
-    setPagina(1)
-  }
+  const [pagina, setPagina] = usePaginaSegunFiltros(`${busquedaDemorada}|${rol}|${estado}`)
 
   const consulta = useUsuarios({
     search: busquedaDemorada || undefined,
@@ -83,7 +87,6 @@ export function UsuariosPage() {
   })
 
   const total = consulta.data?.count ?? 0
-  const totalPaginas = Math.max(1, Math.ceil(total / TAMANIO_PAGINA))
 
   // Si la página quedó vacía (por ejemplo, al desactivar el último de la página con el
   // filtro "Activos"), el backend responde 404: se vuelve a la página anterior.
@@ -91,8 +94,6 @@ export function UsuariosPage() {
   if (paginaInvalida && pagina > 1) setPagina(pagina - 1)
 
   const usuarios = consulta.data?.results ?? []
-  const desde = total === 0 ? 0 : (pagina - 1) * TAMANIO_PAGINA + 1
-  const hasta = Math.min(pagina * TAMANIO_PAGINA, total)
   const cerrar = () => setDialogo(null)
   const esYo = (u: UsuarioAdmin) => u.id === yo?.id
 
@@ -191,6 +192,9 @@ export function UsuariosPage() {
                     Rol
                   </th>
                   <th scope="col" className="px-4 py-3 font-medium">
+                    Comercio
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-medium">
                     Estado
                   </th>
                   <th scope="col" className="px-4 py-3 font-medium">
@@ -207,6 +211,9 @@ export function UsuariosPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-700">{u.email}</td>
                     <td className="px-4 py-3 text-slate-700">{ETIQUETA_ROL[u.rol]}</td>
+                    <td className="px-4 py-3 text-slate-700">
+                      {u.cliente ? u.cliente.nombre_fantasia : <SinComercio />}
+                    </td>
                     <td className="px-4 py-3">
                       <EtiquetaEstado activo={u.activo} />
                     </td>
@@ -236,7 +243,10 @@ export function UsuariosPage() {
                       {esYo(u) && <span className="ml-1 font-normal text-slate-500">(vos)</span>}
                     </p>
                     <p className="truncate text-sm text-slate-600">{u.email}</p>
-                    <p className="mt-1 text-sm text-slate-700">{ETIQUETA_ROL[u.rol]}</p>
+                    <p className="mt-1 text-sm text-slate-700">
+                      {ETIQUETA_ROL[u.rol]}
+                      {u.cliente && ` · ${u.cliente.nombre_fantasia}`}
+                    </p>
                   </div>
                   <EtiquetaEstado activo={u.activo} />
                 </div>
@@ -251,30 +261,15 @@ export function UsuariosPage() {
             ))}
           </ul>
 
-          <nav
-            aria-label="Paginación"
-            className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600"
-          >
-            <p aria-live="polite">
-              {desde}–{hasta} de {total} · Página {pagina} de {totalPaginas}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variante="secundario"
-                onClick={() => setPagina((p) => p - 1)}
-                disabled={!consulta.data?.previous || consulta.isFetching}
-              >
-                Anterior
-              </Button>
-              <Button
-                variante="secundario"
-                onClick={() => setPagina((p) => p + 1)}
-                disabled={!consulta.data?.next || consulta.isFetching}
-              >
-                Siguiente
-              </Button>
-            </div>
-          </nav>
+          <Paginacion
+            pagina={pagina}
+            total={total}
+            tamanioPagina={TAMANIO_PAGINA}
+            hayAnterior={Boolean(consulta.data?.previous)}
+            haySiguiente={Boolean(consulta.data?.next)}
+            ocupado={consulta.isFetching}
+            onCambiar={setPagina}
+          />
         </>
       )}
 
