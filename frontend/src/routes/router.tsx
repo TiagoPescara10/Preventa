@@ -1,7 +1,9 @@
-import { createBrowserRouter, type RouteObject } from 'react-router'
+import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
 
 import { Proximamente } from '../components/ui/Proximamente'
 import { LoginPage } from '../features/auth/LoginPage'
+import { CarritoProvider } from '../features/carrito/CarritoProvider'
+import { ConfirmacionPage } from '../features/pedidos/ConfirmacionPage'
 import { Inicio } from './Inicio'
 import { LayoutPrivado } from './LayoutPrivado'
 import { rolesConAcceso, type Seccion, type SeccionId, SECCIONES } from './navegacion'
@@ -21,11 +23,40 @@ const rutasDeSecciones: RouteObject[] = (Object.keys(SECCIONES) as SeccionId[]).
   }
 })
 
-export const rutas: RouteObject[] = [
+const rutasDeLaApp: RouteObject[] = [
   { path: '/', element: <Inicio /> },
   { path: '/login', element: <LoginPage /> },
-  { element: <LayoutPrivado />, children: rutasDeSecciones },
+  {
+    element: <LayoutPrivado />,
+    children: [
+      ...rutasDeSecciones,
+      // Confirmación de un pedido recién hecho (#62): la ven quienes tienen el carrito.
+      {
+        path: '/carrito/confirmado/:id',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('carrito')}>
+            <ConfirmacionPage />
+          </ProtectedRoute>
+        ),
+      },
+    ],
+  },
   { path: '*', element: <Inicio /> },
+]
+
+/**
+ * Todas las rutas bajo el carrito: así el indicador del encabezado, el catálogo y la
+ * pantalla del carrito comparten el mismo estado (necesita la sesión de AuthProvider).
+ */
+export const rutas: RouteObject[] = [
+  {
+    element: (
+      <CarritoProvider>
+        <Outlet />
+      </CarritoProvider>
+    ),
+    children: rutasDeLaApp,
+  },
 ]
 
 export const router = createBrowserRouter(rutas)

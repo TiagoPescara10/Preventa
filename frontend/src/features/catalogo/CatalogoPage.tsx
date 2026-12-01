@@ -7,6 +7,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useDebounce } from '../../hooks/useDebounce'
 import { traducirError } from '../../lib/errores'
+import { BotonAgregar } from '../carrito/BotonAgregar'
 import type { ListaDelCatalogo } from '../../types/catalogo'
 import { useCatalogo, useCategoriasCatalogo, useListasCatalogo } from './queries'
 import { TarjetaProducto } from './TarjetaProducto'
@@ -203,8 +204,10 @@ function ProductosDelCatalogo({ lista, esCliente, esAdmin }: PropsProductos) {
           >
             {productos.map((item) => (
               <li key={item.id}>
-                {/* El botón "Agregar" del carrito (Sprint 4) va en `acciones`. */}
-                <TarjetaProducto item={item} />
+                <TarjetaProducto
+                  item={item}
+                  acciones={esCliente ? <BotonAgregar item={item} /> : undefined}
+                />
               </li>
             ))}
           </ul>

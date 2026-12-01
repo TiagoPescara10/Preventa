@@ -1,0 +1,55 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { crearPedido, obtenerPedido, obtenerProximaEntrega } from '../../api/pedidos'
+import { CLAVE_CATALOGO } from '../catalogo/queries'
+
+export const CLAVE_PEDIDOS = ['pedidos'] as const
+
+/**
+ * A qué entrega iría un pedido confirmado ahora (fecha, corte, mínimo y pedido existente).
+ * Se vuelve a pedir cada minuto: si pasa el corte con la pantalla abierta, el aviso cambia
+ * a la entrega siguiente.
+ */
+export function useProximaEntrega(habilitada = true) {
+  return useQuery({
+    queryKey: [...CLAVE_PEDIDOS, 'proxima-entrega'],
+    queryFn: obtenerProximaEntrega,
+    enabled: habilitada,
+    refetchInterval: 60_000,
+    meta: { silenciarError: true },
+  })
+}
+
+/** Detalle de un pedido. El recién creado ya está en caché (lo guarda useCrearPedido). */
+export function usePedido(id: number) {
+  return useQuery({
+    queryKey: [...CLAVE_PEDIDOS, 'detalle', id],
+    queryFn: () => obtenerPedido(id),
+    // Recién creado viene de la respuesta del POST: no hace falta volver a pedirlo al montar.
+    staleTime: 30_000,
+    meta: { silenciarError: true },
+  })
+}
+
+/**
+ * Confirma el pedido. Al terminar bien invalida los pedidos (el listado y la próxima
+ * entrega, que ahora tiene un pedido existente) y el catálogo (cambió el stock).
+ * Los errores los muestra la pantalla del carrito: los de un renglón en su línea.
+ */
+export function useCrearPedido() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: crearPedido,
+    meta: { silenciarError: true },
+    onSuccess: (pedido) => {
+      const detalle = [...CLAVE_PEDIDOS, 'detalle', pedido.id]
+      queryClient.setQueryData(detalle, pedido)
+      // Todo lo de pedidos menos el detalle recién guardado (vino en la respuesta).
+      void queryClient.invalidateQueries({
+        queryKey: CLAVE_PEDIDOS,
+        predicate: (query) => JSON.stringify(query.queryKey) !== JSON.stringify(detalle),
+      })
+      void queryClient.invalidateQueries({ queryKey: CLAVE_CATALOGO })
+    },
+  })
+}

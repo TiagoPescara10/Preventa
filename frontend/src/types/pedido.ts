@@ -1,0 +1,66 @@
+/** Estados del pedido (ver el diagrama de la especificación). */
+export type EstadoPedido =
+  'CONFIRMADO' | 'EN_PREPARACION' | 'DESPACHADO' | 'ENTREGADO' | 'NO_ENTREGADO' | 'CANCELADO'
+
+/** Un renglón de un pedido. Los montos son decimales con punto ("38500.00"). */
+export interface ItemPedido {
+  /** Id del producto. */
+  producto: number
+  codigo: string
+  nombre: string
+  presentacion: string
+  cantidad: number
+  /** Copiado de la lista al confirmar (RN-05). */
+  precio_unitario: string
+  subtotal: string
+}
+
+export interface CambioDeEstado {
+  /** null en el alta. */
+  estado_anterior: EstadoPedido | null
+  estado_nuevo: EstadoPedido
+  /** Nombre de quien hizo el cambio. */
+  usuario: string
+  /** Fecha y hora ISO. */
+  fecha: string
+  motivo: string
+}
+
+/** Detalle de un pedido (GET /pedidos/{id}/ y respuesta de POST /pedidos/). */
+export interface Pedido {
+  id: number
+  numero: string
+  cliente: number
+  comercio: string
+  /** YYYY-MM-DD */
+  fecha_entrega: string
+  /** Hasta cuándo se puede modificar o cancelar (RN-03), ISO con zona horaria. */
+  corte: string
+  /** CONFIRMADO y antes del corte. */
+  puede_modificar: boolean
+  estado: EstadoPedido
+  /** Calculado por el servidor (RN-08). */
+  total: string
+  observaciones: string
+  items: ItemPedido[]
+  historial: CambioDeEstado[]
+}
+
+/** Lo que se manda para confirmar un pedido. Precios y totales no se mandan (RN-08). */
+export interface NuevoPedido {
+  items: { producto: number; cantidad: number }[]
+  observaciones?: string
+}
+
+/** GET /pedidos/proxima-entrega/: a qué entrega iría un pedido confirmado ahora. */
+export interface ProximaEntrega {
+  /** YYYY-MM-DD */
+  fecha_entrega: string
+  /** ISO con zona horaria. */
+  corte: string
+  zona: string
+  /** Mínimo de la zona (RN-01), decimal con punto. */
+  monto_minimo: string
+  /** El pedido no cancelado que ya tiene para esa fecha (RN-04), o null. */
+  pedido_existente: { id: number; numero: string } | null
+}

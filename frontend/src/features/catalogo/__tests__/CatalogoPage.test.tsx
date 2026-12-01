@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as catalogoApi from '../../../api/catalogo'
 import { crearQueryClient } from '../../../lib/queryClient'
@@ -12,6 +12,8 @@ import type { Paginado } from '../../../types/api'
 import type { ItemCatalogo, ListaDelCatalogo } from '../../../types/catalogo'
 import type { Rol } from '../../../types/usuario'
 import { AuthContext, type AuthContextValue } from '../../auth/AuthContext'
+import { leerCarrito } from '../../carrito/almacenamiento'
+import { CarritoProvider } from '../../carrito/CarritoProvider'
 import { CatalogoPage } from '../CatalogoPage'
 
 vi.mock('../../../api/catalogo', () => ({
@@ -91,7 +93,9 @@ function renderPagina(rol: Rol = 'CLIENTE', ruta = '/catalogo') {
   render(
     <QueryClientProvider client={crearQueryClient()}>
       <AuthContext value={auth}>
-        <RouterProvider router={router} />
+        <CarritoProvider>
+          <RouterProvider router={router} />
+        </CarritoProvider>
       </AuthContext>
     </QueryClientProvider>,
   )
@@ -169,6 +173,48 @@ describe('CLIENTE', () => {
     expect(
       await screen.findByText(/Todavía no hay productos disponibles en tu lista de precios/),
     ).toBeInTheDocument()
+  })
+})
+
+describe('carrito (CLIENTE)', () => {
+  afterEach(() => localStorage.clear())
+
+  it('"Agregar" suma bultos al carrito y muestra cuántos hay', async () => {
+    const { user } = renderPagina('CLIENTE')
+    await grilla()
+    const yerba = tarjeta('Yerba 1kg')
+    const boton = within(yerba).getByRole('button', { name: 'Agregar Yerba 1kg al carrito' })
+
+    await user.click(boton)
+    await user.click(boton)
+
+    expect(within(yerba).getByText('En el carrito: 2')).toBeInTheDocument()
+    expect(leerCarrito(1)).toEqual([
+      {
+        producto: 1,
+        codigo: 'P-1',
+        nombre: 'Yerba 1kg',
+        presentacion: 'Bulto x10',
+        precio: '38500.00',
+        cantidad: 2,
+      },
+    ])
+  })
+
+  it('sin stock el botón está deshabilitado', async () => {
+    renderPagina('CLIENTE')
+    await grilla()
+
+    expect(
+      within(tarjeta('Aceite 900ml')).getByRole('button', { name: /Agregar Aceite/ }),
+    ).toBeDisabled()
+  })
+
+  it.each<Rol>(['ADMIN', 'OPERADOR'])('%s no tiene botón Agregar', async (rol) => {
+    renderPagina(rol)
+    await grilla()
+
+    expect(screen.queryByRole('button', { name: /al carrito/ })).not.toBeInTheDocument()
   })
 })
 

@@ -9,6 +9,11 @@ export interface ErrorTraducido {
   /** Código de la regla de negocio (RN-xx) cuando el backend lo envía. */
   codigo?: string
   /**
+   * Id del producto del ítem con problema, cuando el error es de un renglón de un pedido
+   * (por ejemplo RN-06 sin stock suficiente). Sirve para marcar esa línea del carrito.
+   */
+  item?: number
+  /**
    * Errores por campo de un 400, con el nombre del campo como clave.
    * Listos para el setError de React Hook Form.
    */
@@ -46,16 +51,33 @@ function aplanar(valor: unknown): string[] {
   return []
 }
 
-function errorDeRegla(cuerpo: unknown): { codigo: string; detalle: string } | undefined {
+interface ErrorDeRegla {
+  codigo: string
+  detalle: string
+  item?: number
+}
+
+function errorDeRegla(cuerpo: unknown): ErrorDeRegla | undefined {
   if (!esObjeto(cuerpo)) return undefined
   const codigo = texto(cuerpo.codigo)
   const detalle = texto(cuerpo.detalle)
-  return codigo && detalle ? { codigo, detalle } : undefined
+  if (!codigo || !detalle) return undefined
+  return typeof cuerpo.item === 'number'
+    ? { codigo, detalle, item: cuerpo.item }
+    : { codigo, detalle }
+}
+
+/** Un error de regla traducido, con el ítem solo si el backend lo mandó. */
+function deRegla(regla: ErrorDeRegla, status: number): ErrorTraducido {
+  const { codigo, detalle, item } = regla
+  return item === undefined
+    ? { mensaje: detalle, status, codigo }
+    : { mensaje: detalle, status, codigo, item }
 }
 
 function traducir400(cuerpo: unknown): ErrorTraducido {
   const regla = errorDeRegla(cuerpo)
-  if (regla) return { mensaje: regla.detalle, status: 400, codigo: regla.codigo }
+  if (regla) return deRegla(regla, 400)
 
   if (Array.isArray(cuerpo) || typeof cuerpo === 'string') {
     return { mensaje: aplanar(cuerpo)[0] ?? MENSAJES.datosInvalidos, status: 400 }
@@ -79,7 +101,8 @@ function traducir400(cuerpo: unknown): ErrorTraducido {
 /**
  * Traduce cualquier error lanzado por el cliente de la API a un mensaje claro.
  *
- * - 400: regla de negocio `{codigo, detalle}` o errores por campo de DRF (`campos`)
+ * - 400: regla de negocio `{codigo, detalle}` (con `item` si es de un renglón de un pedido)
+ *   o errores por campo de DRF (`campos`)
  * - 401 / 403: el `detail` del backend (ya viene en español) o un mensaje genérico;
  *   un 403 de regla de negocio trae `{codigo, detalle}`
  * - 404: mensaje genérico, nunca revela si el recurso existe (RN-12)
@@ -105,15 +128,13 @@ export function traducirError(error: unknown): ErrorTraducido {
   if (status === 403) {
     // Una regla que impide el acceso (por ejemplo RN-09, comercio inactivo) trae {codigo, detalle}.
     const regla = errorDeRegla(data)
-    if (regla) return { mensaje: regla.detalle, status, codigo: regla.codigo }
+    if (regla) return deRegla(regla, status)
     return { mensaje: detalle ?? MENSAJES.sinPermiso, status }
   }
   if (status === 404) return { mensaje: MENSAJES.noEncontrado, status }
   if (status === 409) {
     const regla = errorDeRegla(data)
-    return regla
-      ? { mensaje: regla.detalle, status, codigo: regla.codigo }
-      : { mensaje: detalle ?? MENSAJES.conflicto, status }
+    return regla ? deRegla(regla, status) : { mensaje: detalle ?? MENSAJES.conflicto, status }
   }
   if (status >= 500) return { mensaje: MENSAJES.servidor, status }
 

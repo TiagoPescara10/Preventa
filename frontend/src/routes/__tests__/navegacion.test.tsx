@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as authApi from '../../api/auth'
 import { AuthProvider } from '../../features/auth/AuthProvider'
+import { guardarCarrito } from '../../features/carrito/almacenamiento'
 import { ProductosPage } from '../../features/productos/ProductosPage'
 import { crearQueryClient } from '../../lib/queryClient'
 import type { Rol } from '../../types/usuario'
@@ -74,6 +75,7 @@ describe('configuracion de navegacion', () => {
     expect(rolesConAcceso('productos')).toEqual(['ADMIN', 'OPERADOR'])
     expect(rolesConAcceso('catalogo')).toEqual(['ADMIN', 'OPERADOR', 'CLIENTE'])
     expect(rolesConAcceso('misPedidos')).toEqual(['CLIENTE'])
+    expect(rolesConAcceso('carrito')).toEqual(['CLIENTE'])
   })
 })
 
@@ -93,7 +95,7 @@ describe('menu por rol', () => {
       ],
     ],
     ['OPERADOR', ['Panel', 'Pedidos', 'Catálogo', 'Clientes', 'Productos']],
-    ['CLIENTE', ['Catálogo', 'Mis pedidos']],
+    ['CLIENTE', ['Catálogo', 'Carrito', 'Mis pedidos']],
   ] as const)('%s ve solo sus items', async (rol, esperados) => {
     renderComo(rol, inicioPorRol(rol))
 
@@ -116,12 +118,36 @@ describe('menu por rol', () => {
     expect(within(encabezado).getByText('Cliente · Almacén Prueba')).toBeInTheDocument()
   })
 
+  it('a un Cliente le muestra el carrito con la cantidad de productos', async () => {
+    const linea = { codigo: 'C', nombre: 'P', presentacion: 'B', precio: '10.00', cantidad: 4 }
+    guardarCarrito(1, [
+      { ...linea, producto: 1 },
+      { ...linea, producto: 2 },
+    ])
+    renderComo('CLIENTE', '/catalogo')
+
+    const encabezado = await screen.findByRole('banner')
+    expect(within(encabezado).getByRole('link', { name: 'Carrito: 2 productos' })).toHaveAttribute(
+      'href',
+      '/carrito',
+    )
+    localStorage.clear()
+  })
+
+  it('el carrito vacío se anuncia como vacío', async () => {
+    renderComo('CLIENTE', '/catalogo')
+
+    const encabezado = await screen.findByRole('banner')
+    expect(within(encabezado).getByRole('link', { name: 'Carrito vacío' })).toBeInTheDocument()
+  })
+
   it('a Administrador y Operador no les muestra comercio', async () => {
     renderComo('OPERADOR', '/panel')
 
     const encabezado = await screen.findByRole('banner')
     expect(within(encabezado).getByText('Operador')).toBeInTheDocument()
     expect(within(encabezado).queryByText(/·/)).not.toBeInTheDocument()
+    expect(within(encabezado).queryByRole('link', { name: /Carrito/ })).not.toBeInTheDocument()
   })
 
   it('marca el item activo', async () => {
@@ -201,7 +227,7 @@ describe('menu en celular', () => {
     expect(boton).toHaveAttribute('aria-expanded', 'true')
     expect(boton).toHaveAccessibleName('Cerrar menú')
     const menu = document.getElementById(boton.getAttribute('aria-controls')!)!
-    expect(etiquetas(menu)).toEqual(['Catálogo', 'Mis pedidos'])
+    expect(etiquetas(menu)).toEqual(['Catálogo', 'Carrito', 'Mis pedidos'])
 
     await user.click(boton)
 

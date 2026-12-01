@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatearFecha, formatearMoneda } from '../format'
+import { formatearFecha, formatearFechaHora, formatearMoneda } from '../format'
 
 describe('formatearMoneda', () => {
   it('formatea en pesos argentinos', () => {
@@ -11,5 +11,23 @@ describe('formatearMoneda', () => {
 describe('formatearFecha', () => {
   it('muestra el dia de la semana en espanol', () => {
     expect(formatearFecha('2026-12-01')).toContain('martes')
+  })
+})
+
+describe('formatearFechaHora', () => {
+  it('muestra dia, fecha y hora en hora de Cordoba', () => {
+    expect(formatearFechaHora('2026-12-07T18:00:00-03:00')).toBe(
+      'lunes, 7 de diciembre a las 18:00',
+    )
+  })
+
+  it('convierte desde UTC', () => {
+    expect(formatearFechaHora('2026-12-07T21:00:00Z')).toBe('lunes, 7 de diciembre a las 18:00')
+  })
+
+  it('usa 24 horas y la medianoche como 00:00', () => {
+    expect(formatearFechaHora('2026-12-07T00:00:00-03:00')).toBe(
+      'lunes, 7 de diciembre a las 00:00',
+    )
   })
 })

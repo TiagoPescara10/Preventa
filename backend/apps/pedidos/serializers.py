@@ -179,3 +179,24 @@ class PedidoFiltroSerializer(serializers.Serializer):
                 {"fecha_hasta": "La fecha hasta no puede ser anterior a la fecha desde."}
             )
         return datos
+
+
+class PedidoExistenteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Pedido
+        fields = ["id", "numero"]
+        read_only_fields = fields
+
+
+class ProximaEntregaSerializer(serializers.Serializer):
+    """La entrega a la que iría un pedido confirmado ahora (para el carrito del CLIENTE).
+
+    `pedido_existente` es el pedido no cancelado que ya tiene para esa fecha (RN-04), o
+    null: si hay uno, confirmar otro responde 409.
+    """
+
+    fecha_entrega = serializers.DateField(read_only=True)
+    corte = serializers.DateTimeField(read_only=True)
+    zona = serializers.CharField(read_only=True)
+    monto_minimo = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    pedido_existente = PedidoExistenteSerializer(read_only=True, allow_null=True)
