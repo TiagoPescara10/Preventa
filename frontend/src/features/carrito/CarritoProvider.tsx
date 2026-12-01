@@ -1,17 +1,9 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../hooks/useAuth'
-import type { ItemCatalogo } from '../../types/catalogo'
-import {
-  aCentavos,
-  acotarCantidad,
-  borrarCarrito,
-  CANTIDAD_MAXIMA,
-  guardarCarrito,
-  leerCarrito,
-  type LineaCarrito,
-} from './almacenamiento'
-import { CarritoContext, type CarritoContextValue } from './CarritoContext'
+import { borrarCarrito, guardarCarrito, leerCarrito, type LineaCarrito } from './almacenamiento'
+import { CarritoContext } from './CarritoContext'
+import { useValorCarrito } from './useValorCarrito'
 
 interface Estado {
   /** Dueño del carrito: el usuario CLIENTE de la sesión, o null. */
@@ -58,57 +50,7 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
-  const agregar = useCallback(
-    (item: ItemCatalogo) =>
-      actualizar((lineas) => {
-        const datos = {
-          producto: item.id,
-          codigo: item.codigo,
-          nombre: item.nombre,
-          presentacion: item.presentacion,
-          precio: item.precio,
-        }
-        const existente = lineas.find((l) => l.producto === item.id)
-        if (!existente) return [...lineas, { ...datos, cantidad: 1 }]
-        // Ya estaba: suma uno y actualiza los datos con los del catálogo.
-        return lineas.map((l) =>
-          l.producto === item.id
-            ? { ...datos, cantidad: Math.min(CANTIDAD_MAXIMA, l.cantidad + 1) }
-            : l,
-        )
-      }),
-    [actualizar],
-  )
-
-  const cambiarCantidad = useCallback(
-    (producto: number, cantidad: number) =>
-      actualizar((lineas) =>
-        lineas.map((l) =>
-          l.producto === producto ? { ...l, cantidad: acotarCantidad(cantidad) } : l,
-        ),
-      ),
-    [actualizar],
-  )
-
-  const quitar = useCallback(
-    (producto: number) => actualizar((lineas) => lineas.filter((l) => l.producto !== producto)),
-    [actualizar],
-  )
-
-  const vaciar = useCallback(() => actualizar(() => []), [actualizar])
-
-  const valor = useMemo<CarritoContextValue>(() => {
-    const centavos = estado.lineas.reduce((suma, l) => suma + aCentavos(l.precio) * l.cantidad, 0)
-    return {
-      lineas: estado.lineas,
-      cantidadProductos: estado.lineas.length,
-      totalEstimado: centavos / 100,
-      agregar,
-      cambiarCantidad,
-      quitar,
-      vaciar,
-    }
-  }, [estado.lineas, agregar, cambiarCantidad, quitar, vaciar])
+  const valor = useValorCarrito(estado.lineas, actualizar)
 
   return <CarritoContext value={valor}>{children}</CarritoContext>
 }
