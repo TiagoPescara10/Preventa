@@ -110,7 +110,28 @@ Diez tablas en cuatro apps de Django. Todas tienen `id`, `creado_en` y `actualiz
 
 ## Estados del pedido
 
-&#91;embedded content: estados del pedido · 6 estados, 6 transiciones\]
+```mermaid
+stateDiagram-v2
+    direction LR
+
+    state "Confirmado" as CONFIRMADO
+    state "En preparación" as EN_PREPARACION
+    state "Despachado" as DESPACHADO
+    state "Entregado" as ENTREGADO
+    state "No entregado" as NO_ENTREGADO
+    state "Cancelado" as CANCELADO
+
+    [*] --> CONFIRMADO : Cliente, Admin u Operador confirma el pedido
+    CONFIRMADO --> EN_PREPARACION : Admin u Operador
+    CONFIRMADO --> CANCELADO : antes del corte Cliente (los suyos), Admin u Operador. Después del corte solo Admin con motivo (RN-11)
+    EN_PREPARACION --> DESPACHADO : Admin u Operador
+    EN_PREPARACION --> CANCELADO : solo Admin con motivo (RN-11)
+    DESPACHADO --> ENTREGADO : Admin u Operador
+    DESPACHADO --> NO_ENTREGADO : Admin u Operador (devuelve el stock, RN-06)
+    ENTREGADO --> [*]
+    NO_ENTREGADO --> [*]
+    CANCELADO --> [*]
+```
 
 Un pedido nace CONFIRMADO y solo avanza hacia la derecha. Cancelado, Entregado y No entregado son finales. Cualquier otra transición devuelve 409 (RN-10), y cada cambio queda en el historial con usuario y fecha.
 
