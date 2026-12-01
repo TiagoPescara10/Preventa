@@ -67,6 +67,27 @@ describe('traducirError', () => {
         codigo: 'RN-01',
       })
     })
+
+    it('un error de un renglón del pedido trae el id del producto en item', () => {
+      const error = errorHttp(400, {
+        codigo: 'RN-06',
+        detalle: 'Solo podés pedir hasta 2 bultos de Aceite.',
+        item: 42,
+      })
+
+      expect(traducirError(error)).toEqual({
+        mensaje: 'Solo podés pedir hasta 2 bultos de Aceite.',
+        status: 400,
+        codigo: 'RN-06',
+        item: 42,
+      })
+    })
+
+    it('ignora un item que no es un número', () => {
+      const error = errorHttp(400, { codigo: 'RN-06', detalle: 'Sin stock.', item: 'yerba' })
+
+      expect(traducirError(error)).not.toHaveProperty('item')
+    })
   })
 
   it('409 devuelve el detalle y el codigo de la regla', () => {
