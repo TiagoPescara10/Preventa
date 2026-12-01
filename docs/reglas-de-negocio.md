@@ -2,9 +2,7 @@
 
 > Copia de la sección "Reglas de negocio" de la especificación del proyecto.
 
-Cada regla tiene un código que se usa en issues, commits y nombres de tests (`test_rn01_...`). Se implementan en `services.py` y se responden con errores claros: **400** para datos inválidos y **409** para conflictos con el estado actual.
-
-Formato de error: `{"codigo": "RN-xx", "detalle": "..."}`.
+Cada regla tiene un código que se usa en issues, commits y nombres de tests (`test_rn01_...`). Se implementan en `services.py` y se responden con errores claros con el formato `{codigo, detalle}`: `400` para datos inválidos, `409` para conflictos con el estado actual y `403` cuando una regla impide el acceso (por ejemplo RN-09: un comercio inactivo no puede ver el catálogo ni crear pedidos). Si el error es de un ítem del pedido, la respuesta agrega `item` con el id del producto de ese ítem (en el carrito cada línea es un producto, así el frontend la encuentra directo): `{codigo, detalle, item}`.
 
 **Supuestos comunes:** la hora de referencia es la de Córdoba (`America/Argentina/Cordoba`) y los feriados quedan fuera del MVP.
 
@@ -52,7 +50,7 @@ Formato de error: `{"codigo": "RN-xx", "detalle": "..."}`.
 
 **Regla.** No se puede pedir más cantidad que el stock disponible. Al confirmar, el stock se reserva (se descuenta). Al modificar se ajusta solo la diferencia. Al cancelar o marcar NO_ENTREGADO, se devuelve. Todo ocurre en una transacción con bloqueo de filas (`select_for_update`) para que dos pedidos simultáneos no vendan la misma unidad.
 
-**Ejemplo.** Hay 5 bultos de aceite. Un pedido de 3 deja 2; otro de 3 se rechaza indicando que quedan 2.
+**Ejemplo.** Hay 5 bultos de aceite. Un pedido de 3 deja 2; otro de 3 se rechaza con «Solo podés pedir hasta 2 bultos de Aceite Cocinero 1,5 L.». Si no queda nada: «Aceite Cocinero 1,5 L se quedó sin stock: sacalo del pedido.». El mensaje dice cuánto se puede pedir, porque el cliente no ve cantidades en el catálogo.
 
 **Tests.** Pedir más que el stock devuelve 400 · confirmar descuenta · cancelar devuelve · modificar de 3 a 5 descuenta 2 · dos confirmaciones concurrentes no dejan stock negativo.
 
