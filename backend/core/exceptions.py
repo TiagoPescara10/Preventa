@@ -2,6 +2,9 @@
 
 Los services lanzan ReglaDeNegocioError; el handler lo convierte en:
     400 / 403 / 409  {"codigo": "RN-xx", "detalle": "..."}
+
+Si el error es de un ítem de un pedido, la respuesta agrega `item`: el id del producto de
+ese ítem (en el carrito del frontend cada línea es un producto, así la encuentra directo).
 """
 
 from rest_framework import status
@@ -14,9 +17,17 @@ class ReglaDeNegocioError(Exception):
 
     Usar status 400 para datos inválidos, 409 para conflictos con el estado actual y
     403 cuando la regla le impide la acción al usuario (por ejemplo, un cliente inactivo).
+    `item` es el id del producto del ítem con problema, si corresponde.
     """
 
-    def __init__(self, codigo: str, detalle: str, status_code: int = status.HTTP_400_BAD_REQUEST):
+    def __init__(
+        self,
+        codigo: str,
+        detalle: str,
+        status_code: int = status.HTTP_400_BAD_REQUEST,
+        *,
+        item: int | None = None,
+    ):
         if status_code not in (
             status.HTTP_400_BAD_REQUEST,
             status.HTTP_403_FORBIDDEN,
@@ -27,6 +38,7 @@ class ReglaDeNegocioError(Exception):
         self.codigo = codigo
         self.detalle = detalle
         self.status_code = status_code
+        self.item = item
 
 
 class ConflictoError(ReglaDeNegocioError):
@@ -45,5 +57,8 @@ class AccesoDenegadoError(ReglaDeNegocioError):
 
 def exception_handler(exc, context):
     if isinstance(exc, ReglaDeNegocioError):
-        return Response({"codigo": exc.codigo, "detalle": exc.detalle}, status=exc.status_code)
+        datos = {"codigo": exc.codigo, "detalle": exc.detalle}
+        if exc.item is not None:
+            datos["item"] = exc.item
+        return Response(datos, status=exc.status_code)
     return drf_exception_handler(exc, context)

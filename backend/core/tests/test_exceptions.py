@@ -31,3 +31,10 @@ def test_acceso_denegado_devuelve_403_con_codigo_y_detalle():
 def test_regla_de_negocio_no_admite_otros_status():
     with pytest.raises(ValueError, match="400, 403 o 409"):
         ReglaDeNegocioError("RN-00", "Ejemplo", status_code=404)
+
+
+def test_un_error_de_un_item_agrega_el_id_del_producto():
+    response = exception_handler(ReglaDeNegocioError("RN-07", "Repetido", item=42), {})
+
+    assert response.status_code == 400
+    assert response.data == {"codigo": "RN-07", "detalle": "Repetido", "item": 42}
