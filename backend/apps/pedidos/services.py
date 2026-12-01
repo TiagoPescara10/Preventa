@@ -10,6 +10,7 @@ transacciones nunca se esperan en cruz, así que no hay deadlocks.
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -21,7 +22,7 @@ from apps.clientes.models import Cliente
 from core.exceptions import AccesoDenegadoError, ConflictoError, ReglaDeNegocioError
 from core.formato import formatear_pesos
 
-from .fechas import calcular_fecha_entrega, llega_al_corte
+from .fechas import calcular_fecha_entrega, corte_de, llega_al_corte
 from .models import (
     CANTIDAD_MAXIMA,
     CANTIDAD_MINIMA,
@@ -58,6 +59,40 @@ def siguiente_numero_pedido(prefijo: str = PREFIJO_NUMERO) -> str:
     contador.ultimo += 1
     contador.save(update_fields=["ultimo"])
     return f"{prefijo}-{contador.ultimo}"
+
+
+# --- próxima entrega (para el carrito) -------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ProximaEntrega:
+    """Lo que el carrito le muestra al cliente antes de confirmar."""
+
+    fecha_entrega: date
+    corte: datetime
+    zona: str
+    monto_minimo: Decimal
+    pedido_existente: Pedido | None
+
+
+def proxima_entrega(cliente: Cliente, momento: datetime | None = None) -> ProximaEntrega:
+    """La entrega a la que iría un pedido confirmado en `momento` (por defecto, ahora).
+
+    Aplica las mismas reglas que crear_pedido, así el carrito avisa lo mismo que va a
+    pasar al confirmar: RN-09 (comercio y lista activos, si no 403), RN-02 (fecha y corte;
+    zona sin días, 409), RN-01 (mínimo de la zona) y RN-04 (si ya hay un pedido para esa
+    fecha). No guarda ni bloquea nada.
+    """
+    momento = momento or timezone.now()
+    _validar_cliente_habilitado(cliente)
+    fecha_entrega = calcular_fecha_entrega(cliente.zona, momento)
+    return ProximaEntrega(
+        fecha_entrega=fecha_entrega,
+        corte=corte_de(fecha_entrega, cliente.zona),
+        zona=cliente.zona.nombre,
+        monto_minimo=cliente.zona.monto_minimo,
+        pedido_existente=pedido_activo(cliente, fecha_entrega),
+    )
 
 
 # --- modificación (RN-03) ------------------------------------------------------------
@@ -240,13 +275,18 @@ def _validar_cantidades(items: Sequence[Mapping], productos: dict[int, Producto]
         vistos.add(producto.pk)
 
 
-def _validar_sin_otro_pedido(cliente: Cliente, fecha_entrega: date) -> None:
-    """RN-04: un solo pedido no cancelado por cliente y fecha de entrega."""
-    existente = (
+def pedido_activo(cliente: Cliente, fecha_entrega: date) -> Pedido | None:
+    """RN-04: el pedido no cancelado de `cliente` para `fecha_entrega`, si lo hay."""
+    return (
         Pedido.objects.filter(cliente=cliente, fecha_entrega=fecha_entrega)
         .exclude(estado=EstadoPedido.CANCELADO)
         .first()
     )
+
+
+def _validar_sin_otro_pedido(cliente: Cliente, fecha_entrega: date) -> None:
+    """RN-04: un solo pedido no cancelado por cliente y fecha de entrega."""
+    existente = pedido_activo(cliente, fecha_entrega)
     if existente is not None:
         raise ConflictoError(
             "RN-04",

@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.usuarios.models import Rol
@@ -20,6 +21,7 @@ from .serializers import (
     PedidoFiltroSerializer,
     PedidoResumenSerializer,
     PedidoSerializer,
+    ProximaEntregaSerializer,
 )
 
 
@@ -67,7 +69,7 @@ class PedidoViewSet(viewsets.GenericViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def get_permissions(self):
-        if self.action == "create":
+        if self.action in ("create", "proxima_entrega"):
             return [IsCliente()]
         return [(IsAdmin | IsOperador | IsCliente)()]
 
@@ -106,6 +108,20 @@ class PedidoViewSet(viewsets.GenericViewSet):
         )
         pedido = selectors.pedidos_con_detalle(request.user).get(pk=pedido.pk)
         return Response(self._detalle(pedido), status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        responses=ProximaEntregaSerializer,
+        description=(
+            "Solo CLIENTE. Fecha de entrega y corte si confirmara ahora (RN-02), mínimo de "
+            "la zona (RN-01) y el pedido que ya tiene para esa fecha, si lo hay (RN-04). "
+            "403 si el comercio o su lista están inactivos (RN-09); 409 si la zona no "
+            "tiene días de reparto."
+        ),
+    )
+    @action(detail=False, methods=["get"], url_path="proxima-entrega", pagination_class=None)
+    def proxima_entrega(self, request):
+        entrega = services.proxima_entrega(request.user.cliente)
+        return Response(ProximaEntregaSerializer(entrega).data)
 
     def _detalle(self, pedido):
         return PedidoSerializer(pedido, context={"ahora": timezone.now()}).data
