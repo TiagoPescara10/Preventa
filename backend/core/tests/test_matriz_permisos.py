@@ -19,6 +19,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from apps.catalogo.tests.factories import (
     CategoriaFactory,
     ListaPreciosFactory,
+    PrecioFactory,
     ProductoFactory,
 )
 from apps.clientes.tests.factories import ClienteFactory, ZonaFactory
@@ -308,6 +309,16 @@ MATRIZ = [
         esperado(403, 403, 403),
         body=lambda ctx: {"nombre": "x"},
     ),
+    # --- Crear pedido: por ahora solo el Cliente, para su comercio (HU-09). Admin y Operador
+    # lo harán a nombre de un cliente en HU-11 (#68); hasta entonces, 403. ---
+    # 4 bultos x $38.500 = $154.000, por encima del mínimo de $150.000 de la zona.
+    Fila(
+        "crear pedido",
+        "post",
+        "pedido-list",
+        esperado(403, 403, 201),
+        body=lambda ctx: {"items": [{"producto": ctx.producto.pk, "cantidad": 4}]},
+    ),
 ]
 
 # Rutas que a propósito no requieren autenticación.
@@ -333,6 +344,8 @@ def test_matriz_de_permisos(fila, rol):
         producto=ProductoFactory(),
         lista=ListaPreciosFactory(),
     )
+    # El producto tiene precio en la lista del comercio propio, así el Cliente lo puede pedir.
+    PrecioFactory(lista=ctx.cliente_propio.lista_precios, producto=ctx.producto)
     api = APIClient()
     if rol != ANONIMO:
         user = UsuarioFactory(rol=rol, cliente=ctx.cliente_propio if rol == Rol.CLIENTE else None)
