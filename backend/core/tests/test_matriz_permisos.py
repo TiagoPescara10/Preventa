@@ -326,6 +326,8 @@ MATRIZ = [
     Fila("ver pedido propio", "get", "pedido-detail", todos_autenticados(), args=_pedido_propio),
     # Un pedido de otro comercio no existe para el Cliente: 404, no 403 (RN-12).
     Fila("ver pedido ajeno", "get", "pedido-detail", esperado(200, 200, 404), args=_pedido_ajeno),
+    # El carrito del Cliente: próxima entrega, mínimo y pedido existente (HU-09).
+    Fila("próxima entrega", "get", "pedido-proxima-entrega", esperado(403, 403, 200)),
     # --- Crear pedido: por ahora solo el Cliente, para su comercio (HU-09). Admin y Operador
     # lo harán a nombre de un cliente en HU-11 (#68); hasta entonces, 403. ---
     # 4 bultos x $38.500 = $154.000, por encima del mínimo de $150.000 de la zona.
