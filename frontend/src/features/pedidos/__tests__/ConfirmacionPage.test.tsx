@@ -50,7 +50,7 @@ function renderConfirmacion(estado?: { fechaEsperada?: string }) {
   const router = createMemoryRouter(
     [
       { path: '/carrito/confirmado/:id', element: <ConfirmacionPage /> },
-      { path: '/mis-pedidos', element: <p>Pantalla de mis pedidos</p> },
+      { path: '/mis-pedidos/:id', element: <p>Detalle del pedido 77</p> },
       { path: '/catalogo', element: <p>Pantalla del catálogo</p> },
     ],
     { initialEntries: [{ pathname: '/carrito/confirmado/77', state: estado ?? null }] },
@@ -85,13 +85,17 @@ describe('confirmación del pedido', () => {
     ).toBeInTheDocument()
   })
 
-  it('tiene links a mis pedidos y al catálogo', async () => {
+  it('linkea al detalle del pedido y al catálogo', async () => {
     const { user, router } = renderConfirmacion()
 
-    await user.click(await screen.findByRole('link', { name: 'Ver mis pedidos' }))
+    expect(await screen.findByRole('link', { name: 'Volver al catálogo' })).toHaveAttribute(
+      'href',
+      '/catalogo',
+    )
+    await user.click(screen.getByRole('link', { name: 'Ver el pedido' }))
 
-    expect(router.state.location.pathname).toBe('/mis-pedidos')
-    expect(screen.getByText('Pantalla de mis pedidos')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/mis-pedidos/77')
+    expect(screen.getByText('Detalle del pedido 77')).toBeInTheDocument()
   })
 
   it('si ya pasó el corte no ofrece modificarlo', async () => {

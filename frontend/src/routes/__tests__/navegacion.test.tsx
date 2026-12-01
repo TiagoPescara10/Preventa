@@ -181,6 +181,8 @@ describe('proteccion de rutas por rol', () => {
     ['CLIENTE', '/panel', '/catalogo'],
     ['CLIENTE', '/listas-precios', '/catalogo'],
     ['ADMIN', '/mis-pedidos', '/panel'],
+    ['OPERADOR', '/mis-pedidos/5', '/panel'],
+    ['ADMIN', '/carrito/confirmado/5', '/panel'],
   ] as const)('%s que entra a %s va a %s', async (rol, ruta, inicio) => {
     const router = renderComo(rol, ruta)
 
