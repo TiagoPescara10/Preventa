@@ -21,7 +21,7 @@ from apps.clientes.models import Cliente
 from core.exceptions import AccesoDenegadoError, ConflictoError, ReglaDeNegocioError
 from core.formato import formatear_pesos
 
-from .fechas import calcular_fecha_entrega
+from .fechas import calcular_fecha_entrega, llega_al_corte
 from .models import (
     CANTIDAD_MAXIMA,
     CANTIDAD_MINIMA,
@@ -58,6 +58,20 @@ def siguiente_numero_pedido(prefijo: str = PREFIJO_NUMERO) -> str:
     contador.ultimo += 1
     contador.save(update_fields=["ultimo"])
     return f"{prefijo}-{contador.ultimo}"
+
+
+# --- modificación (RN-03) ------------------------------------------------------------
+
+
+def puede_modificarse(pedido: Pedido, momento: datetime) -> bool:
+    """RN-03: un pedido se puede modificar o cancelar solo si está CONFIRMADO y todavía no
+    pasó el corte de su fecha de entrega (el instante exacto del corte ya no llega).
+
+    Usa la zona copiada en el pedido, no la actual del cliente. No toca la base.
+    """
+    return pedido.estado == EstadoPedido.CONFIRMADO and llega_al_corte(
+        momento, pedido.fecha_entrega, pedido.zona
+    )
 
 
 # --- crear pedido (HU-09) ---------------------------------------------------------------

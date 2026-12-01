@@ -156,4 +156,6 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API REST para la toma de pedidos de una distribuidora mayorista.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Estado del pedido y estados del historial usan las mismas opciones: un solo enum.
+    "ENUM_NAME_OVERRIDES": {"EstadoPedidoEnum": "apps.pedidos.models.EstadoPedido"},
 }
