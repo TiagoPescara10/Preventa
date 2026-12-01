@@ -54,8 +54,11 @@ def test_el_cliente_confirma_un_pedido_y_recibe_numero_fecha_corte_y_total(api, 
     assert response.data == {
         "id": pedido.pk,
         "numero": "A-1001",
+        "cliente": e.cliente.pk,
+        "comercio": "Almacén Doña Rosa",
         "fecha_entrega": "2026-12-08",
         "corte": "2026-12-07T18:00:00-03:00",
+        "puede_modificar": True,
         "estado": "CONFIRMADO",
         "total": "154000.00",
         "observaciones": "Por la tarde",
@@ -68,6 +71,15 @@ def test_el_cliente_confirma_un_pedido_y_recibe_numero_fecha_corte_y_total(api, 
                 "cantidad": 4,
                 "precio_unitario": "38500.00",
                 "subtotal": "154000.00",
+            }
+        ],
+        "historial": [
+            {
+                "estado_anterior": None,
+                "estado_nuevo": "CONFIRMADO",
+                "usuario": e.usuario.nombre,
+                "fecha": "2026-12-07T10:00:00-03:00",
+                "motivo": "",
             }
         ],
     }
@@ -229,7 +241,3 @@ def test_sin_autenticacion_responde_401(e):
     response = APIClient().post(URL, {"items": []}, format="json")
 
     assert response.status_code == 401
-
-
-def test_el_listado_todavia_no_existe(api):
-    assert api.get(URL).status_code == 405

@@ -3,12 +3,14 @@
 Acá no van reglas de negocio.
 """
 
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from . import services
 from .fechas import corte_de
-from .models import ItemPedido, Pedido
+from .models import EstadoPedido, HistorialEstado, ItemPedido, Pedido
 
 
 @extend_schema_field(OpenApiTypes.INT)
@@ -61,26 +63,44 @@ class ItemPedidoSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class PedidoSerializer(serializers.ModelSerializer):
-    """Un pedido con sus ítems y el corte de su entrega.
+class HistorialEstadoSerializer(serializers.ModelSerializer):
+    usuario = serializers.CharField(source="usuario.nombre", read_only=True)
 
-    `corte` es hasta cuándo se puede modificar o cancelar (RN-03), en hora de Córdoba.
+    class Meta:
+        model = HistorialEstado
+        fields = ["estado_anterior", "estado_nuevo", "usuario", "fecha", "motivo"]
+        read_only_fields = fields
+
+
+class PedidoSerializer(serializers.ModelSerializer):
+    """Detalle de un pedido: ítems, historial de estados y corte de su entrega.
+
+    - `corte`: hasta cuándo se puede modificar o cancelar (RN-03), en hora de Córdoba.
+    - `puede_modificar`: si todavía se puede (CONFIRMADO y antes del corte). Se calcula
+      con `context["ahora"]` si viene, o con la hora actual.
     """
 
+    comercio = serializers.CharField(source="cliente.nombre_fantasia", read_only=True)
     corte = serializers.SerializerMethodField()
+    puede_modificar = serializers.SerializerMethodField()
     items = ItemPedidoSerializer(many=True, read_only=True)
+    historial = HistorialEstadoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Pedido
         fields = [
             "id",
             "numero",
+            "cliente",
+            "comercio",
             "fecha_entrega",
             "corte",
+            "puede_modificar",
             "estado",
             "total",
             "observaciones",
             "items",
+            "historial",
         ]
         read_only_fields = fields
 
@@ -89,3 +109,73 @@ class PedidoSerializer(serializers.ModelSerializer):
         return serializers.DateTimeField().to_representation(
             corte_de(pedido.fecha_entrega, pedido.zona)
         )
+
+    def get_puede_modificar(self, pedido) -> bool:
+        ahora = self.context.get("ahora") or timezone.now()
+        return services.puede_modificarse(pedido, ahora)
+
+
+class PedidoResumenSerializer(serializers.ModelSerializer):
+    """Un renglón del listado de pedidos."""
+
+    comercio = serializers.CharField(source="cliente.nombre_fantasia", read_only=True)
+    cantidad_items = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Pedido
+        fields = [
+            "id",
+            "numero",
+            "cliente",
+            "comercio",
+            "fecha_entrega",
+            "estado",
+            "total",
+            "cantidad_items",
+        ]
+        read_only_fields = fields
+
+
+class PedidoFiltroSerializer(serializers.Serializer):
+    """Query params del listado de pedidos.
+
+    `zona`, `cliente` y `search` son solo para ADMIN y OPERADOR: para el CLIENTE no
+    existen y lo que mande se ignora. Pasar `context={"es_staff": bool}`.
+    """
+
+    estado = serializers.ChoiceField(
+        choices=EstadoPedido.choices,
+        required=False,
+        error_messages={"invalid_choice": "El estado «{input}» no existe."},
+    )
+    fecha_desde = serializers.DateField(
+        required=False, help_text="Fecha de entrega desde (incluida), AAAA-MM-DD"
+    )
+    fecha_hasta = serializers.DateField(
+        required=False, help_text="Fecha de entrega hasta (incluida), AAAA-MM-DD"
+    )
+    zona = serializers.IntegerField(
+        required=False, min_value=1, help_text="Id de la zona (ADMIN y OPERADOR)"
+    )
+    cliente = serializers.IntegerField(
+        required=False, min_value=1, help_text="Id del comercio (ADMIN y OPERADOR)"
+    )
+    search = serializers.CharField(
+        required=False,
+        allow_blank=True,  # el buscador vacío del frontend manda ?search= : sin filtro
+        help_text="Busca en el número o el nombre del comercio (ADMIN y OPERADOR)",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.context.get("es_staff", True):
+            for nombre in ("zona", "cliente", "search"):
+                self.fields.pop(nombre)
+
+    def validate(self, datos):
+        desde, hasta = datos.get("fecha_desde"), datos.get("fecha_hasta")
+        if desde and hasta and desde > hasta:
+            raise serializers.ValidationError(
+                {"fecha_hasta": "La fecha hasta no puede ser anterior a la fecha desde."}
+            )
+        return datos

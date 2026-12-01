@@ -10,6 +10,7 @@ force_authenticate, así el chequeo es el mismo que recibe el frontend.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 
 import pytest
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
@@ -23,6 +24,7 @@ from apps.catalogo.tests.factories import (
     ProductoFactory,
 )
 from apps.clientes.tests.factories import ClienteFactory, ZonaFactory
+from apps.pedidos.tests.factories import PedidoFactory
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
 
@@ -66,6 +68,8 @@ class Contexto:
     categoria: object
     producto: object
     lista: object  # lista de precios sin clientes asignados
+    pedido_propio: object  # pedido del comercio del usuario CLIENTE
+    pedido_ajeno: object  # pedido de otro comercio
 
 
 @dataclass
@@ -104,6 +108,14 @@ def _producto(ctx):
 
 def _lista(ctx):
     return [ctx.lista.pk]
+
+
+def _pedido_propio(ctx):
+    return [ctx.pedido_propio.pk]
+
+
+def _pedido_ajeno(ctx):
+    return [ctx.pedido_ajeno.pk]
 
 
 MATRIZ = [
@@ -309,6 +321,11 @@ MATRIZ = [
         esperado(403, 403, 403),
         body=lambda ctx: {"nombre": "x"},
     ),
+    # --- Ver pedidos: Admin y Operador todos; Cliente solo los suyos (RN-12) ---
+    Fila("listar pedidos", "get", "pedido-list", todos_autenticados()),
+    Fila("ver pedido propio", "get", "pedido-detail", todos_autenticados(), args=_pedido_propio),
+    # Un pedido de otro comercio no existe para el Cliente: 404, no 403 (RN-12).
+    Fila("ver pedido ajeno", "get", "pedido-detail", esperado(200, 200, 404), args=_pedido_ajeno),
     # --- Crear pedido: por ahora solo el Cliente, para su comercio (HU-09). Admin y Operador
     # lo harán a nombre de un cliente en HU-11 (#68); hasta entonces, 403. ---
     # 4 bultos x $38.500 = $154.000, por encima del mínimo de $150.000 de la zona.
@@ -343,7 +360,12 @@ def test_matriz_de_permisos(fila, rol):
         categoria=CategoriaFactory(),
         producto=ProductoFactory(),
         lista=ListaPreciosFactory(),
+        pedido_propio=None,
+        pedido_ajeno=None,
     )
+    # Fecha pasada: así "crear pedido" (que usa la hora real) nunca choca con la RN-04.
+    ctx.pedido_propio = PedidoFactory(cliente=ctx.cliente_propio, fecha_entrega=date(2025, 1, 7))
+    ctx.pedido_ajeno = PedidoFactory(cliente=ctx.cliente_ajeno, fecha_entrega=date(2025, 1, 7))
     # El producto tiene precio en la lista del comercio propio, así el Cliente lo puede pedir.
     PrecioFactory(lista=ctx.cliente_propio.lista_precios, producto=ctx.producto)
     api = APIClient()
