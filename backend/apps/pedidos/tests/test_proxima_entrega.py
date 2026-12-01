@@ -11,8 +11,7 @@ from apps.clientes.models import Cliente
 from apps.pedidos import services
 from apps.pedidos.fechas import ZONA_HORARIA
 from apps.pedidos.models import EstadoPedido
-from apps.usuarios.models import Rol, Usuario
-from apps.usuarios.tests.factories import UsuarioFactory
+from apps.usuarios.models import Usuario
 
 from .factories import PedidoFactory
 from .test_crear_pedido import armar_escenario
@@ -121,14 +120,6 @@ def test_rn09_un_comercio_inactivo_recibe_403(api, ahora, e):
 
 def test_rn09_un_comercio_con_la_lista_inactiva_recibe_403(api, ahora, e):
     e.lista.desactivar()
-
-    assert api.get(URL).status_code == 403
-
-
-@pytest.mark.parametrize("rol", [Rol.ADMIN, Rol.OPERADOR])
-def test_admin_y_operador_no_tienen_proxima_entrega(rol):
-    api = APIClient()
-    api.force_authenticate(UsuarioFactory(rol=rol))
 
     assert api.get(URL).status_code == 403
 

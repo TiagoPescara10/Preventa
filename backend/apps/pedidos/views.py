@@ -17,10 +17,12 @@ from core.permissions import IsAdmin, IsCliente, IsOperador
 from . import selectors, services
 from .models import Pedido
 from .serializers import (
+    CrearPedidoDocSerializer,
     CrearPedidoSerializer,
     PedidoFiltroSerializer,
     PedidoResumenSerializer,
     PedidoSerializer,
+    ProximaEntregaFiltroSerializer,
     ProximaEntregaSerializer,
 )
 
@@ -43,10 +45,12 @@ from .serializers import (
         ),
     ),
     create=extend_schema(
-        request=CrearPedidoSerializer,
+        request=CrearPedidoDocSerializer,
         responses={201: PedidoSerializer},
         description=(
-            "Confirma un pedido del comercio del usuario CLIENTE (HU-09). Las reglas "
+            "Confirma un pedido. El CLIENTE pide para su comercio (HU-09; un `cliente` que "
+            "mande se ignora). ADMIN y OPERADOR piden a nombre de un comercio y `cliente` "
+            "es obligatorio (HU-11); el pedido registra quién lo cargó. Las reglas "
             "rechazadas responden {codigo, detalle} y, si el problema es de un ítem, "
             "`item` con el id del producto: 400 (RN-01, RN-05, RN-06, RN-07, RN-09 de un "
             "producto), 403 (RN-09 comercio o lista inactivos), 409 (RN-02 zona sin "
@@ -55,10 +59,10 @@ from .serializers import (
     ),
 )
 class PedidoViewSet(viewsets.GenericViewSet):
-    """Pedidos: listado y detalle (HU-10) y alta (HU-09).
+    """Pedidos: listado y detalle (HU-10) y alta (HU-09 y HU-11).
 
-    Ver: los tres roles; el CLIENTE solo los de su comercio (RN-12). Crear: por ahora
-    solo el CLIENTE; ADMIN y OPERADOR crean a nombre de un cliente en HU-11 (#68).
+    Ver: los tres roles; el CLIENTE solo los de su comercio (RN-12). Crear: los tres
+    roles; el CLIENTE para su comercio, ADMIN y OPERADOR a nombre de un comercio.
     """
 
     serializer_class = PedidoSerializer
@@ -67,11 +71,16 @@ class PedidoViewSet(viewsets.GenericViewSet):
     queryset = Pedido.objects.none()
     pagination_class = PaginacionEstandar
     http_method_names = ["get", "post", "head", "options"]
+    permission_classes = [IsAdmin | IsOperador | IsCliente]
 
-    def get_permissions(self):
-        if self.action in ("create", "proxima_entrega"):
-            return [IsCliente()]
-        return [(IsAdmin | IsOperador | IsCliente)()]
+    def _cliente_del_pedido(self, datos):
+        """El comercio del pedido: el elegido (ADMIN y OPERADOR) o el propio (CLIENTE)."""
+        if self._es_staff():
+            return datos["cliente"]
+        return self.request.user.cliente
+
+    def _es_staff(self) -> bool:
+        return self.request.user.rol != Rol.CLIENTE
 
     def list(self, request):
         filtros = PedidoFiltroSerializer(
@@ -98,10 +107,10 @@ class PedidoViewSet(viewsets.GenericViewSet):
         return Response(self._detalle(pedido))
 
     def create(self, request):
-        entrada = CrearPedidoSerializer(data=request.data)
+        entrada = CrearPedidoSerializer(data=request.data, context={"es_staff": self._es_staff()})
         entrada.is_valid(raise_exception=True)
         pedido = services.crear_pedido(
-            cliente=request.user.cliente,
+            cliente=self._cliente_del_pedido(entrada.validated_data),
             items=entrada.validated_data["items"],
             creado_por=request.user,
             observaciones=entrada.validated_data["observaciones"],
@@ -110,17 +119,23 @@ class PedidoViewSet(viewsets.GenericViewSet):
         return Response(self._detalle(pedido), status=status.HTTP_201_CREATED)
 
     @extend_schema(
+        parameters=[ProximaEntregaFiltroSerializer(context={"es_staff": True})],
         responses=ProximaEntregaSerializer,
         description=(
-            "Solo CLIENTE. Fecha de entrega y corte si confirmara ahora (RN-02), mínimo de "
-            "la zona (RN-01) y el pedido que ya tiene para esa fecha, si lo hay (RN-04). "
-            "403 si el comercio o su lista están inactivos (RN-09); 409 si la zona no "
-            "tiene días de reparto."
+            "Para un pedido confirmado ahora: fecha de entrega y corte (RN-02), mínimo de "
+            "la zona (RN-01) y el pedido que el comercio ya tiene para esa fecha, si lo hay "
+            "(RN-04). El CLIENTE la pide para su comercio; ADMIN y OPERADOR mandan "
+            "`?cliente=` (obligatorio). 403 si el comercio o su lista están inactivos "
+            "(RN-09); 409 si la zona no tiene días de reparto."
         ),
     )
     @action(detail=False, methods=["get"], url_path="proxima-entrega", pagination_class=None)
     def proxima_entrega(self, request):
-        entrega = services.proxima_entrega(request.user.cliente)
+        entrada = ProximaEntregaFiltroSerializer(
+            data=request.query_params.dict(), context={"es_staff": self._es_staff()}
+        )
+        entrada.is_valid(raise_exception=True)
+        entrega = services.proxima_entrega(self._cliente_del_pedido(entrada.validated_data))
         return Response(ProximaEntregaSerializer(entrega).data)
 
     def _detalle(self, pedido):

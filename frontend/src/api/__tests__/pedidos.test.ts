@@ -63,12 +63,32 @@ describe('api de pedidos', () => {
     expect(adapter.mock.calls[0]![0].url).toBe('/pedidos/7/')
   })
 
+  it('obtenerProximaEntrega manda el cliente si se elige (ADMIN y OPERADOR)', async () => {
+    const adapter = simularServidor({})
+
+    await obtenerProximaEntrega(9)
+
+    expect(adapter.mock.calls[0]![0].params).toEqual({ cliente: 9 })
+  })
+
+  it('crearPedido a nombre de un cliente manda el cliente', async () => {
+    const adapter = simularServidor({ id: 1 })
+
+    await crearPedido({ cliente: 9, items: [{ producto: 3, cantidad: 2 }] })
+
+    expect(JSON.parse(adapter.mock.calls[0]![0].data as string)).toEqual({
+      cliente: 9,
+      items: [{ producto: 3, cantidad: 2 }],
+    })
+  })
+
   it('obtenerProximaEntrega usa su ruta', async () => {
     const adapter = simularServidor({ fecha_entrega: '2026-12-08' })
 
     const entrega = await obtenerProximaEntrega()
 
     expect(adapter.mock.calls[0]![0].url).toBe('/pedidos/proxima-entrega/')
+    expect(adapter.mock.calls[0]![0].params).toEqual({})
     expect(entrega.fecha_entrega).toBe('2026-12-08')
   })
 })

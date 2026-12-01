@@ -7,6 +7,7 @@ import { ListasPreciosPage } from '../features/listasPrecios/ListasPreciosPage'
 import { ProductosPage } from '../features/productos/ProductosPage'
 import { PanelPage } from '../features/panel/PanelPage'
 import { MisPedidosPage } from '../features/pedidos/MisPedidosPage'
+import { PedidosPage } from '../features/pedidos/PedidosPage'
 import { UsuariosPage } from '../features/usuarios/UsuariosPage'
 import { ZonasPage } from '../features/zonas/ZonasPage'
 import type { Rol } from '../types/usuario'
@@ -26,7 +27,7 @@ export interface Seccion {
 
 export const SECCIONES = {
   panel: { ruta: '/panel', etiqueta: 'Panel', Pagina: PanelPage },
-  pedidos: { ruta: '/pedidos', etiqueta: 'Pedidos' },
+  pedidos: { ruta: '/pedidos', etiqueta: 'Pedidos', Pagina: PedidosPage },
   // El CLIENTE ve su lista; ADMIN y OPERADOR eligen cualquier lista arriba.
   catalogo: { ruta: '/catalogo', etiqueta: 'Catálogo', Pagina: CatalogoPage },
   carrito: { ruta: '/carrito', etiqueta: 'Carrito', Pagina: CarritoPage },

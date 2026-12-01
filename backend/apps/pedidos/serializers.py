@@ -8,6 +8,8 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.clientes.models import Cliente
+
 from . import services
 from .fechas import corte_de
 from .models import EstadoPedido, HistorialEstado, ItemPedido, Pedido
@@ -30,8 +32,43 @@ class ItemEntradaSerializer(serializers.Serializer):
     cantidad = CantidadField()
 
 
-class CrearPedidoSerializer(serializers.Serializer):
-    """Lo que manda el cliente para confirmar un pedido.
+def campo_cliente(**kwargs) -> serializers.PrimaryKeyRelatedField:
+    """El comercio a cuyo nombre se pide (ADMIN y OPERADOR, HU-11).
+
+    Acepta comercios inactivos a propósito: así el servicio responde el 403 de RN-09
+    con su mensaje, igual que si pidiera el propio comercio.
+    """
+    return serializers.PrimaryKeyRelatedField(
+        queryset=Cliente.objects.select_related("zona", "lista_precios"),
+        error_messages={
+            "required": "Elegí el cliente del pedido.",
+            "null": "Elegí el cliente del pedido.",
+            "does_not_exist": "No existe el cliente {pk_value}.",
+            "incorrect_type": "El cliente tiene que ser un id.",
+        },
+        **kwargs,
+    )
+
+
+class ConClienteParaStaff(serializers.Serializer):
+    """Agrega `cliente` obligatorio para ADMIN y OPERADOR.
+
+    Para el CLIENTE el campo no existe: siempre pide para su comercio y un `cliente` que
+    mande se ignora (como `lista` en el catálogo). Pasar `context={"es_staff": bool}`;
+    sin contexto se toma como CLIENTE.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.context.get("es_staff", False):
+            self.fields["cliente"] = campo_cliente(
+                help_text="Id del comercio (obligatorio para ADMIN y OPERADOR; el CLIENTE no "
+                "lo manda: se usa su comercio)"
+            )
+
+
+class CrearPedidoSerializer(ConClienteParaStaff):
+    """Lo que se manda para confirmar un pedido.
 
     Precios, subtotales y total no se leen (RN-08): si vienen en el request, se ignoran.
     `items` puede venir vacío para que la RN-07 responda con su código.
@@ -41,6 +78,20 @@ class CrearPedidoSerializer(serializers.Serializer):
     observaciones = serializers.CharField(
         max_length=500, required=False, allow_blank=True, default=""
     )
+
+
+class CrearPedidoDocSerializer(CrearPedidoSerializer):
+    """Solo para el esquema de la API: muestra `cliente` (opcional en el esquema porque el
+    CLIENTE no lo manda)."""
+
+    cliente = serializers.IntegerField(
+        required=False,
+        help_text="Id del comercio: obligatorio para ADMIN y OPERADOR; el CLIENTE no lo manda.",
+    )
+
+
+class ProximaEntregaFiltroSerializer(ConClienteParaStaff):
+    """Query params de proxima-entrega: `cliente` obligatorio para ADMIN y OPERADOR."""
 
 
 class ItemPedidoSerializer(serializers.ModelSerializer):

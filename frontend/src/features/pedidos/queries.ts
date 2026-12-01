@@ -19,13 +19,15 @@ export const CLAVE_PEDIDOS = ['pedidos'] as const
 
 /**
  * A qué entrega iría un pedido confirmado ahora (fecha, corte, mínimo y pedido existente).
+ * `cliente` solo para ADMIN y OPERADOR.
  * Se vuelve a pedir cada minuto: si pasa el corte con la pantalla abierta, el aviso cambia
  * a la entrega siguiente.
  */
-export function useProximaEntrega(habilitada = true) {
+export function useProximaEntrega(cliente: number | undefined, habilitada = true) {
   return useQuery({
-    queryKey: [...CLAVE_PEDIDOS, 'proxima-entrega'],
-    queryFn: obtenerProximaEntrega,
+    // Sin cliente es la del comercio del CLIENTE; con cliente, la de ese comercio (HU-11).
+    queryKey: [...CLAVE_PEDIDOS, 'proxima-entrega', cliente ?? 'propia'],
+    queryFn: () => obtenerProximaEntrega(cliente),
     enabled: habilitada,
     refetchInterval: 60_000,
     meta: { silenciarError: true },

@@ -45,6 +45,12 @@ export async function listarClientes(filtros: FiltrosClientes = {}): Promise<Pag
   return data
 }
 
+/** GET /clientes/{id}/: un comercio (ADMIN y OPERADOR, o el CLIENTE el suyo). */
+export async function obtenerCliente(id: number): Promise<Cliente> {
+  const { data } = await api.get<Cliente>(`${RUTA}${id}/`)
+  return data
+}
+
 export async function crearCliente(datos: DatosCliente): Promise<Cliente> {
   const { data } = await api.post<Cliente>(RUTA, datos)
   return data

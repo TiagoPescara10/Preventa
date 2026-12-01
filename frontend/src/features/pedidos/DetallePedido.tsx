@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { formatearFecha, formatearFechaHora, formatearMoneda } from '../../lib/format'
-import type { CambioDeEstado, Pedido } from '../../types/pedido'
+import type { CambioDeEstado, Pedido, Perspectiva } from '../../types/pedido'
 import { COLOR_ESTADO, NOMBRE_ESTADO } from './estados'
 import { EtiquetaEstadoPedido } from './EtiquetaEstadoPedido'
 
@@ -16,6 +16,13 @@ interface Props {
   mostrarComercio?: boolean
   /** Nivel del título: h1 en una pantalla propia, h2 dentro de otra (por ejemplo un panel). */
   nivelTitulo?: 'h1' | 'h2'
+  /** Para los textos: "Podés modificarlo" (cliente) o "Se puede modificar" (distribuidora). */
+  perspectiva?: Perspectiva
+}
+
+const AVISO_CORTE: Record<Perspectiva, string> = {
+  cliente: 'Podés modificarlo o cancelarlo hasta el',
+  distribuidora: 'Se puede modificar o cancelar hasta el',
 }
 
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -123,6 +130,7 @@ export function DetallePedido({
   acciones,
   mostrarComercio = false,
   nivelTitulo: Titulo = 'h1',
+  perspectiva = 'cliente',
 }: Props) {
   const bultos = pedido.items.reduce((suma, i) => suma + i.cantidad, 0)
 
@@ -161,7 +169,7 @@ export function DetallePedido({
         <div className="space-y-3">
           {pedido.puede_modificar && (
             <p className="rounded-lg bg-sky-50 p-4 text-sm text-sky-900 ring-1 ring-sky-200">
-              Podés modificarlo o cancelarlo hasta el {formatearFechaHora(pedido.corte)}.
+              {AVISO_CORTE[perspectiva]} {formatearFechaHora(pedido.corte)}.
             </p>
           )}
           {acciones && <div className="flex flex-col gap-3 sm:flex-row">{acciones}</div>}

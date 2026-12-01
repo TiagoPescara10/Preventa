@@ -25,6 +25,8 @@ function renderDetalle(ruta = '/mis-pedidos/77') {
     [
       { path: '/mis-pedidos/:id', element: <DetallePedidoPage /> },
       { path: '/mis-pedidos', element: <p>Pantalla de mis pedidos</p> },
+      { path: '/pedidos/:id', element: <DetallePedidoPage perspectiva="distribuidora" /> },
+      { path: '/pedidos', element: <p>Pantalla de pedidos</p> },
     ],
     { initialEntries: [ruta] },
   )
@@ -90,5 +92,27 @@ describe('detalle del pedido', () => {
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 
     expect(await screen.findByRole('heading', { name: 'Pedido A-1001' })).toBeInTheDocument()
+  })
+
+  it('para la distribuidora: muestra el comercio, su texto de corte y vuelve a Pedidos', async () => {
+    const { user, router } = renderDetalle('/pedidos/77')
+
+    expect(await screen.findByRole('heading', { name: 'Pedido A-1001' })).toBeInTheDocument()
+    expect(screen.getByRole('banner')).toHaveTextContent('Almacén Doña Rosa')
+    expect(screen.getByText(/Se puede modificar o cancelar hasta/)).toBeInTheDocument()
+    expect(screen.queryByText(/Podés/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: /Pedidos/ }))
+    expect(router.state.location.pathname).toBe('/pedidos')
+  })
+
+  it('para la distribuidora, un 404 lleva a Pedidos', async () => {
+    api.obtenerPedido.mockRejectedValue(errorHttp(404, { detail: 'No encontrado.' }))
+    renderDetalle('/pedidos/77')
+
+    expect(await screen.findByRole('link', { name: 'Ir a Pedidos' })).toHaveAttribute(
+      'href',
+      '/pedidos',
+    )
   })
 })

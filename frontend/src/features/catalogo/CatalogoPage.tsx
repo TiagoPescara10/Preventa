@@ -76,10 +76,24 @@ interface PropsProductos {
   lista: ListaDelCatalogo | undefined
   esCliente: boolean
   esAdmin: boolean
+  /**
+   * Muestra el botón "Agregar" sobre el carrito del contexto. Por defecto, solo para el
+   * CLIENTE; la carga de un pedido a nombre de un cliente (HU-11) lo activa con su
+   * propio carrito.
+   */
+  conCarrito?: boolean
 }
 
-/** Búsqueda, filtros y la grilla de productos de una lista. */
-function ProductosDelCatalogo({ lista, esCliente, esAdmin }: PropsProductos) {
+/**
+ * Búsqueda, filtros y la grilla de productos de una lista. Lo reusa la carga de un
+ * pedido a nombre de un cliente (HU-11) con la lista de ese cliente.
+ */
+export function ProductosDelCatalogo({
+  lista,
+  esCliente,
+  esAdmin,
+  conCarrito = esCliente,
+}: PropsProductos) {
   const [busqueda, setBusqueda] = useState('')
   const [categoria, setCategoria] = useState<number | null>(null)
   const [conStock, setConStock] = useState(false)
@@ -206,7 +220,7 @@ function ProductosDelCatalogo({ lista, esCliente, esAdmin }: PropsProductos) {
               <li key={item.id}>
                 <TarjetaProducto
                   item={item}
-                  acciones={esCliente ? <BotonAgregar item={item} /> : undefined}
+                  acciones={conCarrito ? <BotonAgregar item={item} /> : undefined}
                 />
               </li>
             ))}

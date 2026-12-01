@@ -12,13 +12,10 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.catalogo.models import Producto
 from apps.clientes.models import Cliente
 from apps.clientes.tests.factories import ClienteFactory
 from apps.pedidos.fechas import ZONA_HORARIA
 from apps.pedidos.models import Pedido
-from apps.usuarios.models import Rol
-from apps.usuarios.tests.factories import UsuarioFactory
 
 from .test_crear_pedido import armar_escenario
 
@@ -211,19 +208,6 @@ def test_un_request_mal_formado_responde_400_por_campo(api, e, body, campo):
     assert response.status_code == 400
     assert campo in response.data
     assert not Pedido.objects.exists()
-
-
-@pytest.mark.parametrize("rol", [Rol.ADMIN, Rol.OPERADOR])
-def test_admin_y_operador_todavia_no_crean_pedidos(e, rol):
-    # Van en HU-11 (#68): crear a nombre de un cliente.
-    api = APIClient()
-    api.force_authenticate(UsuarioFactory(rol=rol))
-
-    response = post(api, [{"producto": e.yerba.pk, "cantidad": 4}])
-
-    assert response.status_code == 403
-    assert not Pedido.objects.exists()
-    assert Producto.objects.get(pk=e.yerba.pk).stock_disponible == 50
 
 
 def test_un_usuario_inactivo_no_puede_crear_pedidos(e):
