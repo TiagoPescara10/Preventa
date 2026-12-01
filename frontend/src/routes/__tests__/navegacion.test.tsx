@@ -183,6 +183,9 @@ describe('proteccion de rutas por rol', () => {
     ['ADMIN', '/mis-pedidos', '/panel'],
     ['OPERADOR', '/mis-pedidos/5', '/panel'],
     ['ADMIN', '/carrito/confirmado/5', '/panel'],
+    ['CLIENTE', '/pedidos/nuevo', '/catalogo'],
+    ['CLIENTE', '/pedidos/5', '/catalogo'],
+    ['CLIENTE', '/pedidos/nuevo/confirmado/5', '/catalogo'],
   ] as const)('%s que entra a %s va a %s', async (rol, ruta, inicio) => {
     const router = renderComo(rol, ruta)
 
@@ -202,12 +205,23 @@ describe('proteccion de rutas por rol', () => {
     expect(SECCIONES.productos.Pagina).toBe(ProductosPage)
   })
 
-  it('una seccion sin pagina muestra el placeholder', async () => {
-    renderComo('ADMIN', SECCIONES.pedidos.ruta)
+  it.each<Rol>(['ADMIN', 'OPERADOR'])(
+    '%s: Pedidos tiene "Nuevo pedido", que abre la carga con el menú en Pedidos',
+    async (rol) => {
+      const router = renderComo(rol, SECCIONES.pedidos.ruta)
+      const user = userEvent.setup()
 
-    expect(await screen.findByRole('heading', { name: 'Pedidos' })).toBeInTheDocument()
-    expect(screen.getByText('Próximamente.')).toBeInTheDocument()
-  })
+      expect(await screen.findByRole('heading', { name: 'Pedidos' })).toBeInTheDocument()
+      await user.click(screen.getByRole('link', { name: /Nuevo pedido/ }))
+
+      expect(router.state.location.pathname).toBe('/pedidos/nuevo')
+      expect(await screen.findByRole('heading', { name: 'Nuevo pedido' })).toBeInTheDocument()
+      expect(within(await menuEscritorio()).getByRole('link', { name: 'Pedidos' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+    },
+  )
 })
 
 describe('menu en celular', () => {

@@ -7,6 +7,7 @@ import {
   desactivarCliente,
   editarCliente,
   listarClientes,
+  obtenerCliente,
 } from '../clientes'
 import { api } from '../client'
 
@@ -41,6 +42,14 @@ describe('api de clientes', () => {
     expect(primera.url).toBe('/clientes/')
     expect(primera.params).toEqual({ search: 'rosa', zona: 3, activo: true, page: 2 })
     expect(segunda.params).toEqual({})
+  })
+
+  it('obtenerCliente pide el comercio por id', async () => {
+    const adapter = simularServidor({ id: 4 })
+
+    await obtenerCliente(4)
+
+    expect(adapter.mock.calls[0]![0].url).toBe('/clientes/4/')
   })
 
   it('crear, editar, activar y desactivar usan las rutas del backend', async () => {

@@ -12,7 +12,8 @@ import type { Pedido, ProximaEntrega } from '../../../types/pedido'
 import { AuthContext, type AuthContextValue } from '../../auth/AuthContext'
 import { ConfirmacionPage } from '../../pedidos/ConfirmacionPage'
 import { claveCarrito, guardarCarrito, type LineaCarrito } from '../almacenamiento'
-import { CarritoPage, MENSAJE_CANTIDAD } from '../CarritoPage'
+import { MENSAJE_CANTIDAD } from '../ArmadoPedido'
+import { CarritoPage } from '../CarritoPage'
 import { CarritoProvider } from '../CarritoProvider'
 
 vi.mock('../../../api/pedidos', () => ({
