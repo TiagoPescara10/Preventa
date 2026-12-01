@@ -19,3 +19,24 @@ const fecha = new Intl.DateTimeFormat('es-AR', {
 export function formatearFecha(iso: string): string {
   return fecha.format(new Date(`${iso}T12:00:00-03:00`))
 }
+
+const diaYHora = new Intl.DateTimeFormat('es-AR', {
+  timeZone: 'America/Argentina/Cordoba',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/**
+ * Formatea una fecha y hora ISO en hora de Córdoba,
+ * por ejemplo "lunes, 7 de diciembre a las 18:00". Sirve para el horario de corte.
+ */
+export function formatearFechaHora(iso: string): string {
+  const partes = Object.fromEntries(
+    diaYHora.formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
+  )
+  return `${partes.weekday}, ${partes.day} de ${partes.month} a las ${partes.hour}:${partes.minute}`
+}
