@@ -8,6 +8,7 @@ import {
   editarCliente,
   type FiltrosClientes,
   listarClientes,
+  obtenerCliente,
 } from '../../api/clientes'
 import { useMutacionConAviso } from '../../lib/mutaciones'
 
@@ -20,6 +21,16 @@ export function useClientes(filtros: FiltrosClientes) {
     queryFn: () => listarClientes(filtros),
     placeholderData: keepPreviousData,
     // El error se muestra en la pantalla, no como toast.
+    meta: { silenciarError: true },
+  })
+}
+
+/** Un comercio por id (por ejemplo, el elegido para cargarle un pedido). */
+export function useCliente(id: number | null) {
+  return useQuery({
+    queryKey: [...CLAVE_CLIENTES, 'detalle', id],
+    queryFn: () => obtenerCliente(id!),
+    enabled: id !== null,
     meta: { silenciarError: true },
   })
 }

@@ -31,7 +31,7 @@ export async function listarPedidos(
   return data
 }
 
-/** POST /pedidos/: confirma un pedido del comercio del CLIENTE. */
+/** POST /pedidos/: confirma un pedido (del comercio del CLIENTE o a nombre de `cliente`). */
 export async function crearPedido(pedido: NuevoPedido): Promise<Pedido> {
   const { data } = await api.post<Pedido>(RUTA, pedido)
   return data
@@ -43,8 +43,13 @@ export async function obtenerPedido(id: number): Promise<Pedido> {
   return data
 }
 
-/** GET /pedidos/proxima-entrega/: fecha, corte, mínimo y pedido existente (solo CLIENTE). */
-export async function obtenerProximaEntrega(): Promise<ProximaEntrega> {
-  const { data } = await api.get<ProximaEntrega>(`${RUTA}proxima-entrega/`)
+/**
+ * GET /pedidos/proxima-entrega/: fecha, corte, mínimo y pedido existente. El CLIENTE no
+ * manda `cliente` (es su comercio); ADMIN y OPERADOR lo tienen que mandar.
+ */
+export async function obtenerProximaEntrega(cliente?: number): Promise<ProximaEntrega> {
+  const { data } = await api.get<ProximaEntrega>(`${RUTA}proxima-entrega/`, {
+    params: cliente ? { cliente } : {},
+  })
   return data
 }

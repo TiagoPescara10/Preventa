@@ -46,8 +46,16 @@ export interface Pedido {
   historial: CambioDeEstado[]
 }
 
+/**
+ * Quién mira el pedido, para elegir los textos: el comercio ("tu pedido", "podés") o la
+ * distribuidora que lo carga o lo gestiona a nombre de un cliente ("el pedido", "se puede").
+ */
+export type Perspectiva = 'cliente' | 'distribuidora'
+
 /** Lo que se manda para confirmar un pedido. Precios y totales no se mandan (RN-08). */
 export interface NuevoPedido {
+  /** Comercio del pedido: obligatorio para ADMIN y OPERADOR (HU-11); el CLIENTE no lo manda. */
+  cliente?: number
   items: { producto: number; cantidad: number }[]
   observaciones?: string
 }
