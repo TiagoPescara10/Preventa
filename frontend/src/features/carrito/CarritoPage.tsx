@@ -209,8 +209,10 @@ function AvisoEntrega({ entrega }: { entrega: ProximaEntrega }) {
           <p className="mt-1">
             Solo se puede tener un pedido por entrega. Para sumar productos, modificá ese pedido.
           </p>
-          {/* El detalle del pedido llega en #66; por ahora, el listado. */}
-          <Link to="/mis-pedidos" className="mt-2 inline-block font-medium underline">
+          <Link
+            to={`/mis-pedidos/${entrega.pedido_existente.id}`}
+            className="mt-2 inline-block font-medium underline"
+          >
             Ver el pedido {entrega.pedido_existente.numero}
           </Link>
         </div>

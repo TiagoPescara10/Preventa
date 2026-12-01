@@ -1,9 +1,35 @@
-import type { NuevoPedido, Pedido, ProximaEntrega } from '../types/pedido'
+import type { Paginado } from '../types/api'
+import type {
+  EstadoPedido,
+  NuevoPedido,
+  Pedido,
+  PedidoResumen,
+  ProximaEntrega,
+} from '../types/pedido'
 import { api } from './client'
 
 /** Pedidos (/api/v1/pedidos/). */
 
 const RUTA = '/pedidos/'
+
+export interface FiltrosPedidos {
+  estado?: EstadoPedido
+  page?: number
+}
+
+/**
+ * GET /pedidos/: del más nuevo al más viejo, paginado de a 20. El CLIENTE recibe solo
+ * los de su comercio (RN-12).
+ */
+export async function listarPedidos(
+  filtros: FiltrosPedidos = {},
+): Promise<Paginado<PedidoResumen>> {
+  const params: Record<string, string | number> = {}
+  if (filtros.estado) params.estado = filtros.estado
+  if (filtros.page && filtros.page > 1) params.page = filtros.page
+  const { data } = await api.get<Paginado<PedidoResumen>>(RUTA, { params })
+  return data
+}
 
 /** POST /pedidos/: confirma un pedido del comercio del CLIENTE. */
 export async function crearPedido(pedido: NuevoPedido): Promise<Pedido> {

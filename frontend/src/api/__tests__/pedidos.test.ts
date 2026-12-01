@@ -2,7 +2,7 @@ import { type AxiosAdapter, AxiosHeaders } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '../client'
-import { crearPedido, obtenerPedido, obtenerProximaEntrega } from '../pedidos'
+import { crearPedido, listarPedidos, obtenerPedido, obtenerProximaEntrega } from '../pedidos'
 
 const adapterOriginal = api.defaults.adapter
 
@@ -34,6 +34,25 @@ describe('api de pedidos', () => {
     expect(config.url).toBe('/pedidos/')
     expect(JSON.parse(config.data as string)).toEqual({ items: [{ producto: 3, cantidad: 2 }] })
     expect(pedido.numero).toBe('A-1001')
+  })
+
+  it('listarPedidos sin filtros no manda parámetros', async () => {
+    const adapter = simularServidor({ count: 0, next: null, previous: null, results: [] })
+
+    await listarPedidos()
+
+    expect(adapter.mock.calls[0]![0].url).toBe('/pedidos/')
+    expect(adapter.mock.calls[0]![0].params).toEqual({})
+  })
+
+  it('listarPedidos manda el estado y la página (desde la 2)', async () => {
+    const adapter = simularServidor({ count: 0, next: null, previous: null, results: [] })
+
+    await listarPedidos({ estado: 'ENTREGADO', page: 2 })
+    await listarPedidos({ page: 1 })
+
+    expect(adapter.mock.calls[0]![0].params).toEqual({ estado: 'ENTREGADO', page: 2 })
+    expect(adapter.mock.calls[1]![0].params).toEqual({})
   })
 
   it('obtenerPedido pide el detalle por id', async () => {

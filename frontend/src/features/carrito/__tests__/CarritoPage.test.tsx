@@ -299,7 +299,7 @@ describe('pedido existente para esa fecha (RN-04)', () => {
     expect(await screen.findByText('Ya tenés el pedido A-1042 para esa fecha.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver el pedido A-1042' })).toHaveAttribute(
       'href',
-      '/mis-pedidos',
+      '/mis-pedidos/42',
     )
     expect(botonConfirmar()).toBeDisabled()
   })

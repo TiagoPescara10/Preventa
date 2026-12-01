@@ -64,3 +64,17 @@ export interface ProximaEntrega {
   /** El pedido no cancelado que ya tiene para esa fecha (RN-04), o null. */
   pedido_existente: { id: number; numero: string } | null
 }
+
+/** Un renglón del listado (GET /pedidos/). */
+export interface PedidoResumen {
+  id: number
+  numero: string
+  cliente: number
+  comercio: string
+  /** YYYY-MM-DD */
+  fecha_entrega: string
+  estado: EstadoPedido
+  total: string
+  /** Cantidad de productos distintos. */
+  cantidad_items: number
+}
