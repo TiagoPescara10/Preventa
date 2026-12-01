@@ -81,9 +81,8 @@ function Resumen({ pedido, fechaEsperada }: { pedido: Pedido; fechaEsperada?: st
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        {/* El detalle del pedido llega en #66; por ahora, el listado. */}
-        <Link to="/mis-pedidos" className={enlacePrimario}>
-          Ver mis pedidos
+        <Link to={`/mis-pedidos/${pedido.id}`} className={enlacePrimario}>
+          Ver el pedido
         </Link>
         <Link to="/catalogo" className={enlaceSecundario}>
           Volver al catálogo

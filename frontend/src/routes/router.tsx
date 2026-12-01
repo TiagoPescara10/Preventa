@@ -4,6 +4,7 @@ import { Proximamente } from '../components/ui/Proximamente'
 import { LoginPage } from '../features/auth/LoginPage'
 import { CarritoProvider } from '../features/carrito/CarritoProvider'
 import { ConfirmacionPage } from '../features/pedidos/ConfirmacionPage'
+import { DetallePedidoPage } from '../features/pedidos/DetallePedidoPage'
 import { Inicio } from './Inicio'
 import { LayoutPrivado } from './LayoutPrivado'
 import { rolesConAcceso, type Seccion, type SeccionId, SECCIONES } from './navegacion'
@@ -30,6 +31,15 @@ const rutasDeLaApp: RouteObject[] = [
     element: <LayoutPrivado />,
     children: [
       ...rutasDeSecciones,
+      // Detalle de un pedido propio (HU-10). El menú marca "Mis pedidos" como activo.
+      {
+        path: '/mis-pedidos/:id',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('misPedidos')}>
+            <DetallePedidoPage />
+          </ProtectedRoute>
+        ),
+      },
       // Confirmación de un pedido recién hecho (#62): la ven quienes tienen el carrito.
       {
         path: '/carrito/confirmado/:id',
