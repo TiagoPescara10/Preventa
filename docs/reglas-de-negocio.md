@@ -18,11 +18,11 @@ Formato de error: `{"codigo": "RN-xx", "detalle": "..."}`.
 
 ## RN-02 · Fecha de entrega y horario de corte
 
-**Regla.** Cada zona tiene días de reparto y una hora de corte. El corte de un reparto es el día anterior a esa hora. Al confirmar, el pedido se asigna al próximo reparto cuyo corte no pasó. Un pedido tardío no se rechaza: pasa al reparto siguiente y se le avisa al cliente.
+**Regla.** Cada zona tiene días de reparto y una hora de corte. El corte de un reparto es el día anterior a esa hora. Al confirmar, el pedido se asigna al próximo reparto cuyo corte no pasó. Se llega a tiempo solo si el momento es estrictamente anterior al corte: en el minuto exacto del corte el pedido ya pasa al reparto siguiente. Un pedido tardío no se rechaza: pasa al reparto siguiente y se le avisa al cliente.
 
-**Ejemplo.** Zona Norte reparte martes y viernes, corte 18:00. Un pedido del lunes 17:59 sale el martes. Uno del lunes 18:01 sale el viernes.
+**Ejemplo.** Zona Norte reparte martes y viernes, corte 18:00. Un pedido del lunes 17:59 sale el martes. Uno del lunes 18:00 en punto o 18:01 sale el viernes.
 
-**Tests.** Un minuto antes del corte asigna el reparto más cercano · un minuto después asigna el siguiente · cruce de semana (pedido del sábado) · zona sin días de reparto no permite pedir.
+**Tests.** Un minuto antes del corte asigna el reparto más cercano · en el minuto exacto del corte asigna el siguiente · un minuto después asigna el siguiente · cruce de semana (pedido del sábado) · zona sin días de reparto no permite pedir.
 
 ## RN-03 · Modificación y cancelación por el cliente
 
