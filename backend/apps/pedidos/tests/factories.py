@@ -4,7 +4,7 @@ Crean filas directo en la base, sin pasar por services.py: sirven para preparar 
 y para probar las restricciones de los modelos, no las reglas.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import factory
@@ -24,7 +24,9 @@ class PedidoFactory(factory.django.DjangoModelFactory):
     cliente = factory.SubFactory(ClienteFactory)
     zona = factory.SelfAttribute("cliente.zona")
     creado_por = factory.SubFactory(UsuarioFactory, rol=Rol.OPERADOR)
-    fecha_entrega = date(2026, 12, 8)
+    # Un martes distinto por pedido: varios pedidos del mismo cliente no chocan con la
+    # RN-04 (un pedido activo por cliente y fecha). El primero es el martes 8/12/2026.
+    fecha_entrega = factory.Sequence(lambda n: date(2026, 12, 8) + timedelta(weeks=n))
     estado = EstadoPedido.CONFIRMADO
     total = Decimal("0.00")
 
