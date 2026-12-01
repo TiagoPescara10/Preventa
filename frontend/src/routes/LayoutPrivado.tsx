@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 
 import { BotonCerrarSesion } from '../features/auth/BotonCerrarSesion'
+import { IndicadorCarrito } from '../features/carrito/IndicadorCarrito'
 import { useAuth } from '../hooks/useAuth'
 import { ETIQUETA_ROL } from '../lib/roles'
 import type { Rol } from '../types/usuario'
@@ -124,6 +125,7 @@ export function LayoutPrivado() {
               <span className="block truncate font-medium text-slate-900">{usuario.nombre}</span>
               <span className="block truncate text-slate-500">{quien}</span>
             </p>
+            {usuario.rol === 'CLIENTE' && <IndicadorCarrito />}
             <BotonCerrarSesion />
           </div>
         </div>

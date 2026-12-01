@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 
+import { CarritoPage } from '../features/carrito/CarritoPage'
 import { CatalogoPage } from '../features/catalogo/CatalogoPage'
 import { ClientesPage } from '../features/clientes/ClientesPage'
 import { ListasPreciosPage } from '../features/listasPrecios/ListasPreciosPage'
@@ -28,6 +29,7 @@ export const SECCIONES = {
   pedidos: { ruta: '/pedidos', etiqueta: 'Pedidos' },
   // El CLIENTE ve su lista; ADMIN y OPERADOR eligen cualquier lista arriba.
   catalogo: { ruta: '/catalogo', etiqueta: 'Catálogo', Pagina: CatalogoPage },
+  carrito: { ruta: '/carrito', etiqueta: 'Carrito', Pagina: CarritoPage },
   misPedidos: { ruta: '/mis-pedidos', etiqueta: 'Mis pedidos', Pagina: MisPedidosPage },
   clientes: { ruta: '/clientes', etiqueta: 'Clientes', Pagina: ClientesPage },
   zonas: { ruta: '/zonas', etiqueta: 'Zonas', Pagina: ZonasPage },
@@ -55,7 +57,7 @@ export const MENU_POR_ROL: Record<Rol, readonly SeccionId[]> = {
     'usuarios',
   ],
   OPERADOR: ['panel', 'pedidos', 'catalogo', 'clientes', 'productos'],
-  CLIENTE: ['catalogo', 'misPedidos'],
+  CLIENTE: ['catalogo', 'carrito', 'misPedidos'],
 }
 
 const ROLES = Object.keys(MENU_POR_ROL) as Rol[]

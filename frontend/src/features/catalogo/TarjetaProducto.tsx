@@ -21,8 +21,8 @@ function Disponibilidad({ item }: { item: ItemCatalogo }) {
 
 /**
  * Tarjeta de un producto del catálogo: nombre, presentación, categoría, precio y
- * disponibilidad (con la cantidad para ADMIN y OPERADOR). `acciones` queda abajo para
- * sumar el botón "Agregar" del carrito (Sprint 4).
+ * disponibilidad (con la cantidad para ADMIN y OPERADOR). `acciones` va abajo (el botón
+ * "Agregar" del carrito para el CLIENTE).
  */
 export function TarjetaProducto({ item, acciones }: { item: ItemCatalogo; acciones?: ReactNode }) {
   const idTitulo = `producto-${item.id}`
