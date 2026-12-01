@@ -5,8 +5,8 @@ import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Spinner'
 import { traducirError } from '../../lib/errores'
 import { formatearFecha, formatearFechaHora, formatearMoneda } from '../../lib/format'
-import type { Pedido } from '../../types/pedido'
-import type { EstadoConfirmacion } from '../carrito/CarritoPage'
+import type { Pedido, Perspectiva } from '../../types/pedido'
+import type { EstadoConfirmacion } from '../carrito/ArmadoPedido'
 import { usePedido } from './queries'
 
 const enlacePrimario =
@@ -16,7 +16,36 @@ const enlaceSecundario =
   'inline-flex w-full items-center justify-center rounded-md bg-white px-4 py-3 text-sm ' +
   'font-medium text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50 sm:w-auto'
 
-function Resumen({ pedido, fechaEsperada }: { pedido: Pedido; fechaEsperada?: string }) {
+interface Props {
+  perspectiva?: Perspectiva
+}
+
+/** Lo que cambia entre el CLIENTE (HU-09) y la distribuidora (HU-11). */
+const SEGUN_PERSPECTIVA = {
+  cliente: {
+    detalle: (id: number) => `/mis-pedidos/${id}`,
+    modificable: 'Podés modificarlo o cancelarlo hasta el',
+    otro: { ruta: '/catalogo', texto: 'Volver al catálogo' },
+    mientras: 'mientras armabas el pedido',
+  },
+  distribuidora: {
+    detalle: (id: number) => `/pedidos/${id}`,
+    modificable: 'Se puede modificar o cancelar hasta el',
+    otro: { ruta: '/pedidos/nuevo', texto: 'Cargar otro pedido' },
+    mientras: 'mientras se armaba el pedido',
+  },
+} satisfies Record<Perspectiva, unknown>
+
+function Resumen({
+  pedido,
+  fechaEsperada,
+  perspectiva,
+}: {
+  pedido: Pedido
+  fechaEsperada?: string
+  perspectiva: Perspectiva
+}) {
+  const textos = SEGUN_PERSPECTIVA[perspectiva]
   const titulo = useRef<HTMLHeadingElement>(null)
   // Al llegar a la pantalla, el foco va al título para que se anuncie la confirmación.
   useEffect(() => titulo.current?.focus(), [])
@@ -40,6 +69,9 @@ function Resumen({ pedido, fechaEsperada }: { pedido: Pedido; fechaEsperada?: st
           Número de pedido{' '}
           <strong className="text-lg font-semibold text-slate-900">{pedido.numero}</strong>
         </p>
+        {perspectiva === 'distribuidora' && (
+          <p className="mt-1 text-slate-700">Para {pedido.comercio}</p>
+        )}
       </div>
 
       {cambioLaFecha && (
@@ -47,8 +79,8 @@ function Resumen({ pedido, fechaEsperada }: { pedido: Pedido; fechaEsperada?: st
           role="alert"
           className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200"
         >
-          Pasó el horario de corte mientras armabas el pedido, así que va en el reparto siguiente:
-          el {formatearFecha(pedido.fecha_entrega)}.
+          Pasó el horario de corte {textos.mientras}, así que va en el reparto siguiente: el{' '}
+          {formatearFecha(pedido.fecha_entrega)}.
         </div>
       )}
 
@@ -76,16 +108,16 @@ function Resumen({ pedido, fechaEsperada }: { pedido: Pedido; fechaEsperada?: st
 
       {pedido.puede_modificar && (
         <p className="rounded-lg bg-sky-50 p-4 text-sm text-sky-900 ring-1 ring-sky-200">
-          Podés modificarlo o cancelarlo hasta el {formatearFechaHora(pedido.corte)}.
+          {textos.modificable} {formatearFechaHora(pedido.corte)}.
         </p>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <Link to={`/mis-pedidos/${pedido.id}`} className={enlacePrimario}>
+        <Link to={textos.detalle(pedido.id)} className={enlacePrimario}>
           Ver el pedido
         </Link>
-        <Link to="/catalogo" className={enlaceSecundario}>
-          Volver al catálogo
+        <Link to={textos.otro.ruta} className={enlaceSecundario}>
+          {textos.otro.texto}
         </Link>
       </div>
     </div>
@@ -94,11 +126,12 @@ function Resumen({ pedido, fechaEsperada }: { pedido: Pedido; fechaEsperada?: st
 
 /**
  * Confirmación de un pedido recién creado (#62): número, fecha de entrega, total real
- * (calculado por el servidor, RN-08) y hasta cuándo se puede modificar.
+ * (calculado por el servidor, RN-08) y hasta cuándo se puede modificar. La usan el
+ * CLIENTE y la distribuidora cuando carga un pedido a nombre de un cliente (HU-11).
  *
  * Recibe el pedido desde el carrito; si se recarga la página, lo pide por el id de la URL.
  */
-export function ConfirmacionPage() {
+export function ConfirmacionPage({ perspectiva = 'cliente' }: Props) {
   const { id } = useParams()
   const { state } = useLocation() as { state: EstadoConfirmacion | null }
   const pedido = usePedido(Number(id))
@@ -120,7 +153,11 @@ export function ConfirmacionPage() {
           </Button>
         </div>
       ) : (
-        <Resumen pedido={pedido.data} fechaEsperada={state?.fechaEsperada} />
+        <Resumen
+          pedido={pedido.data}
+          fechaEsperada={state?.fechaEsperada}
+          perspectiva={perspectiva}
+        />
       )}
     </section>
   )

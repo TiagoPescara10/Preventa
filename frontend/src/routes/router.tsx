@@ -5,6 +5,7 @@ import { LoginPage } from '../features/auth/LoginPage'
 import { CarritoProvider } from '../features/carrito/CarritoProvider'
 import { ConfirmacionPage } from '../features/pedidos/ConfirmacionPage'
 import { DetallePedidoPage } from '../features/pedidos/DetallePedidoPage'
+import { NuevoPedidoPage } from '../features/pedidos/NuevoPedidoPage'
 import { Inicio } from './Inicio'
 import { LayoutPrivado } from './LayoutPrivado'
 import { rolesConAcceso, type Seccion, type SeccionId, SECCIONES } from './navegacion'
@@ -37,6 +38,32 @@ const rutasDeLaApp: RouteObject[] = [
         element: (
           <ProtectedRoute roles={rolesConAcceso('misPedidos')}>
             <DetallePedidoPage />
+          </ProtectedRoute>
+        ),
+      },
+      // Pedido a nombre de un cliente (HU-11), su confirmación y el detalle para la
+      // distribuidora. El menú marca "Pedidos" como activo.
+      {
+        path: '/pedidos/nuevo',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('pedidos')}>
+            <NuevoPedidoPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: '/pedidos/nuevo/confirmado/:id',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('pedidos')}>
+            <ConfirmacionPage perspectiva="distribuidora" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: '/pedidos/:id',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('pedidos')}>
+            <DetallePedidoPage perspectiva="distribuidora" />
           </ProtectedRoute>
         ),
       },
