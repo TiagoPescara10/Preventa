@@ -1,6 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 
-import { crearPedido, obtenerPedido, obtenerProximaEntrega } from '../../api/pedidos'
+import {
+  crearPedido,
+  type FiltrosPedidos,
+  listarPedidos,
+  obtenerPedido,
+  obtenerProximaEntrega,
+} from '../../api/pedidos'
 import { CLAVE_CATALOGO } from '../catalogo/queries'
 
 export const CLAVE_PEDIDOS = ['pedidos'] as const
@@ -20,11 +32,27 @@ export function useProximaEntrega(habilitada = true) {
   })
 }
 
-/** Detalle de un pedido. El recién creado ya está en caché (lo guarda useCrearPedido). */
-export function usePedido(id: number) {
+/** Pedidos con "Cargar más": cada página se suma a las anteriores. */
+export function usePedidos(filtros: Omit<FiltrosPedidos, 'page'>) {
+  return useInfiniteQuery({
+    queryKey: [...CLAVE_PEDIDOS, 'lista', filtros],
+    queryFn: ({ pageParam }) => listarPedidos({ ...filtros, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (ultima, paginas) => (ultima.next ? paginas.length + 1 : undefined),
+    placeholderData: keepPreviousData,
+    meta: { silenciarError: true },
+  })
+}
+
+/**
+ * Detalle de un pedido. El recién creado ya está en caché (lo guarda useCrearPedido).
+ * Con un id inválido no pide nada (`habilitada` en false).
+ */
+export function usePedido(id: number, habilitada = true) {
   return useQuery({
     queryKey: [...CLAVE_PEDIDOS, 'detalle', id],
     queryFn: () => obtenerPedido(id),
+    enabled: habilitada,
     // Recién creado viene de la respuesta del POST: no hace falta volver a pedirlo al montar.
     staleTime: 30_000,
     meta: { silenciarError: true },
