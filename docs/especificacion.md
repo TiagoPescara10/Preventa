@@ -99,6 +99,7 @@ Diez tablas en cuatro apps de Django. Todas tienen `id`, `creado_en` y `actualiz
 | Pedido | pedidos | número (único, ej. A-1042), fecha de entrega, estado, total, observaciones | FK a Cliente, a Zona (copia al confirmar) y a Usuario (quien lo creó) |
 | ItemPedido | pedidos | cantidad (entero > 0), precio unitario (copiado al confirmar), subtotal | FK a Pedido y a Producto. Único por par (pedido, producto) |
 | HistorialEstado | pedidos | estado anterior, estado nuevo, fecha y hora, motivo (opcional) | FK a Pedido y a Usuario |
+| ModificacionPedido | pedidos | fecha y hora, total anterior, total nuevo, cambios (por producto: cantidad antes y después) | FK a Pedido y a Usuario. Una fila por cada modificación de ítems que cambia algo |
 
 **Decisiones de diseño**
 
@@ -159,11 +160,11 @@ Supuestos comunes: la hora de referencia es la de Córdoba (`America/Argentina/C
 
 ### RN-03 · Modificación y cancelación por el cliente
 
-**Regla.** El cliente puede modificar o cancelar su pedido solo si está en estado CONFIRMADO y no pasó el corte de su fecha de entrega. Después del corte, el pedido queda bloqueado para el cliente.
+**Regla.** El cliente puede modificar o cancelar su pedido solo si está en estado CONFIRMADO y no pasó el corte de su fecha de entrega. Después del corte, el pedido queda bloqueado para el cliente. Administrador y Operador también modifican y cancelan con esas condiciones (cualquier pedido, no solo los de un comercio). Los ítems de un pedido no los modifica nadie después del corte; la cancelación después del corte, o de un pedido EN\_PREPARACION, sigue la RN-11. Cada modificación queda registrada en ModificacionPedido con usuario, fecha, totales y las cantidades que cambiaron. Las cancelaciones se hacen solo por `POST /pedidos/{id}/cancelar/`: el cambio de estado (`/estado/` y `/estado-masivo/`) no acepta CANCELADO.
 
 **Ejemplo.** Pedido para el martes de Zona Norte: se puede modificar hasta el lunes 17:59.
 
-**Tests.** Modificar antes del corte funciona · después del corte devuelve 409 · un pedido EN\_PREPARACION no se puede modificar aunque falte para el corte.
+**Tests.** Modificar antes del corte funciona · después del corte devuelve 409 · en el minuto exacto del corte devuelve 409 · un pedido EN\_PREPARACION no se puede modificar aunque falte para el corte · los ítems sin cambios conservan su precio (RN-05) · modificar ajusta solo la diferencia de stock (RN-06).
 
 ### RN-04 · Un pedido activo por cliente y fecha
 
@@ -215,7 +216,7 @@ Supuestos comunes: la hora de referencia es la de Córdoba (`America/Argentina/C
 
 ### RN-11 · Cancelación después del corte
 
-**Regla.** Pasado el corte, solo el Administrador puede cancelar, y solo si el pedido todavía no fue DESPACHADO. El motivo es obligatorio y queda en el historial.
+**Regla.** Pasado el corte, solo el Administrador puede cancelar, y solo si el pedido todavía no fue DESPACHADO. El motivo es obligatorio y queda en el historial. Lo mismo vale para un pedido EN\_PREPARACION aunque falte para el corte (ver el diagrama de estados). Después del corte, el Cliente recibe 409 (RN-03: el pedido quedó bloqueado para él) y el Operador 403.
 
 **Tests.** Admin cancela EN\_PREPARACION con motivo · sin motivo devuelve 400 · un Operador recibe 403 · un pedido DESPACHADO devuelve 409.
 
