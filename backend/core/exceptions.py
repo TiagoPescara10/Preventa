@@ -5,7 +5,12 @@ Los services lanzan ReglaDeNegocioError; el handler lo convierte en:
 
 Si el error es de un ítem de un pedido, la respuesta agrega `item`: el id del producto de
 ese ítem (en el carrito del frontend cada línea es un producto, así la encuentra directo).
+
+Algunas reglas agregan otros campos con `extra` (por ejemplo, RN-10 agrega
+`estado_actual` y `permitidos`, o `pedidos` en el cambio masivo).
 """
+
+from collections.abc import Mapping
 
 from rest_framework import status
 from rest_framework.response import Response
@@ -17,7 +22,8 @@ class ReglaDeNegocioError(Exception):
 
     Usar status 400 para datos inválidos, 409 para conflictos con el estado actual y
     403 cuando la regla le impide la acción al usuario (por ejemplo, un cliente inactivo).
-    `item` es el id del producto del ítem con problema, si corresponde.
+    `item` es el id del producto del ítem con problema, si corresponde. `extra` son campos
+    que se agregan tal cual a la respuesta.
     """
 
     def __init__(
@@ -27,6 +33,7 @@ class ReglaDeNegocioError(Exception):
         status_code: int = status.HTTP_400_BAD_REQUEST,
         *,
         item: int | None = None,
+        extra: Mapping | None = None,
     ):
         if status_code not in (
             status.HTTP_400_BAD_REQUEST,
@@ -39,13 +46,14 @@ class ReglaDeNegocioError(Exception):
         self.detalle = detalle
         self.status_code = status_code
         self.item = item
+        self.extra = dict(extra or {})
 
 
 class ConflictoError(ReglaDeNegocioError):
     """Atajo para un 409 Conflict."""
 
-    def __init__(self, codigo: str, detalle: str):
-        super().__init__(codigo, detalle, status.HTTP_409_CONFLICT)
+    def __init__(self, codigo: str, detalle: str, *, extra: Mapping | None = None):
+        super().__init__(codigo, detalle, status.HTTP_409_CONFLICT, extra=extra)
 
 
 class AccesoDenegadoError(ReglaDeNegocioError):
@@ -60,5 +68,6 @@ def exception_handler(exc, context):
         datos = {"codigo": exc.codigo, "detalle": exc.detalle}
         if exc.item is not None:
             datos["item"] = exc.item
+        datos.update(exc.extra)
         return Response(datos, status=exc.status_code)
     return drf_exception_handler(exc, context)
