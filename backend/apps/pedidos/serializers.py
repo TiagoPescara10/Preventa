@@ -90,6 +90,63 @@ class CrearPedidoDocSerializer(CrearPedidoSerializer):
     )
 
 
+MAXIMO_PEDIDOS_MASIVO = 200
+
+
+def campo_estado() -> serializers.ChoiceField:
+    """El estado al que se quiere pasar. Que la transición sea válida lo decide el servicio
+    (RN-10, 409); acá solo se valida que el estado exista."""
+    return serializers.ChoiceField(
+        choices=EstadoPedido.choices,
+        error_messages={
+            "required": "Elegí el estado nuevo.",
+            "invalid_choice": "El estado «{input}» no existe.",
+        },
+    )
+
+
+class CambiarEstadoSerializer(serializers.Serializer):
+    """Lo que se manda para cambiar el estado de un pedido (HU-13)."""
+
+    estado = campo_estado()
+    motivo = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, allow_null=True, default=""
+    )
+
+
+class CambiarEstadoMasivoSerializer(serializers.Serializer):
+    """Lo que se manda para cambiar el estado de varios pedidos a la vez (HU-13).
+
+    Los ids tienen que existir y no repetirse, hasta MAXIMO_PEDIDOS_MASIVO por request.
+    """
+
+    ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+        max_length=MAXIMO_PEDIDOS_MASIVO,
+        error_messages={
+            "required": "Elegí al menos un pedido.",
+            "empty": "Elegí al menos un pedido.",
+            "max_length": f"Podés cambiar hasta {MAXIMO_PEDIDOS_MASIVO} pedidos a la vez.",
+        },
+    )
+    estado = campo_estado()
+
+    def validate_ids(self, ids):
+        repetidos = sorted({i for i in ids if ids.count(i) > 1})
+        if repetidos:
+            raise serializers.ValidationError(
+                f"Hay pedidos repetidos: {', '.join(map(str, repetidos))}."
+            )
+        existentes = set(Pedido.objects.filter(pk__in=ids).values_list("pk", flat=True))
+        faltan = [i for i in ids if i not in existentes]
+        if faltan:
+            raise serializers.ValidationError(
+                f"No existen los pedidos {', '.join(map(str, faltan))}."
+            )
+        return ids
+
+
 class ProximaEntregaFiltroSerializer(ConClienteParaStaff):
     """Query params de proxima-entrega: `cliente` obligatorio para ADMIN y OPERADOR."""
 

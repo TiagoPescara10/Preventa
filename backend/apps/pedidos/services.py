@@ -4,9 +4,14 @@ Las reglas lanzan core.exceptions.ReglaDeNegocioError (400), AccesoDenegadoError
 ConflictoError (409). Los errores de un ítem llevan `item`: el id de su producto.
 Es la capa más testeada (tests/test_services.py y tests/test_crear_pedido.py).
 
-**Orden de los bloqueos.** Toda operación que bloquea filas lo hace en este orden:
-cliente → productos (por id ascendente) → contador de números. Con un orden fijo, dos
-transacciones nunca se esperan en cruz, así que no hay deadlocks.
+**Orden de los bloqueos.** Toda operación que bloquea filas lo hace en un orden fijo, así
+dos transacciones nunca se esperan en cruz y no hay deadlocks:
+
+- crear_pedido: cliente → productos (por id ascendente) → contador de números.
+- cambiar_estado y cambiar_estado_masivo: pedidos (por id ascendente) → productos (por id
+  ascendente, solo al marcar NO_ENTREGADO, para devolver el stock).
+
+Las dos secuencias comparten solo los productos, y siempre al final y en el mismo orden.
 """
 
 from collections.abc import Mapping, Sequence
@@ -15,10 +20,12 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from django.db import connection, transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from apps.catalogo.models import Precio, Producto
 from apps.clientes.models import Cliente
+from apps.usuarios.models import Rol
 from core.exceptions import AccesoDenegadoError, ConflictoError, ReglaDeNegocioError
 from core.formato import formatear_pesos
 
@@ -28,6 +35,7 @@ from .models import (
     CANTIDAD_MINIMA,
     PREFIJO_NUMERO,
     PRIMER_NUMERO,
+    TRANSICIONES,
     ContadorPedidos,
     EstadoPedido,
     HistorialEstado,
@@ -332,6 +340,206 @@ def _reservar_stock(items: Sequence[Mapping], productos: dict[int, Producto]) ->
     Producto.objects.bulk_update(
         [productos[item["producto"]] for item in items], ["stock_disponible"]
     )
+
+
+# --- cambio de estado (HU-13) ----------------------------------------------------------
+
+ROLES_QUE_CAMBIAN_ESTADO = (Rol.ADMIN, Rol.OPERADOR)
+
+
+@transaction.atomic
+def cambiar_estado(
+    pedido: Pedido,
+    nuevo_estado: str,
+    usuario,
+    motivo: str | None = None,
+    *,
+    momento: datetime | None = None,
+) -> Pedido:
+    """RN-10: pasa `pedido` a `nuevo_estado` y lo registra en el historial.
+
+    - Solo ADMIN y OPERADOR (si no, 403 RN-10).
+    - Las cancelaciones todavía no van por acá (400 RN-10); llegan con RN-03 y RN-11.
+    - La transición tiene que estar en `TRANSICIONES`, la misma tabla de la que sale el
+      CHECK del historial en la base. Si no, 409 RN-10 con `estado_actual` y `permitidos`.
+      Quedarse en el mismo estado no es una transición: también es 409.
+    - NO_ENTREGADO devuelve el stock reservado (RN-06).
+
+    Bloquea el pedido antes de leer su estado: si dos operadores lo cambian a la vez, el
+    segundo espera y valida contra el estado que dejó el primero.
+    """
+    _validar_quien_cambia(usuario)
+    _validar_destino(nuevo_estado)
+    (pedido,) = _bloquear_pedidos([pedido.pk])
+    if _no_pueden_cambiar([pedido], nuevo_estado):
+        raise ConflictoError(
+            "RN-10",
+            _detalle_transicion_invalida(pedido, nuevo_estado),
+            extra={
+                "estado_actual": pedido.estado,
+                "permitidos": _permitidos(pedido.estado),
+            },
+        )
+    _aplicar_cambio([pedido], nuevo_estado, usuario, (motivo or "").strip(), momento)
+    return pedido
+
+
+@transaction.atomic
+def cambiar_estado_masivo(
+    ids: Sequence[int], nuevo_estado: str, usuario, *, momento: datetime | None = None
+) -> list[Pedido]:
+    """RN-10 para varios pedidos a la vez: todos o ninguno.
+
+    Mismas reglas que cambiar_estado. Si alguno no puede pasar a `nuevo_estado`, no
+    cambia ninguno y el 409 lista todos los que fallan en `pedidos` (id, número, estado
+    actual y permitidos), así el operador los saca de la selección de una vez.
+    Los ids tienen que existir y no repetirse (lo valida el serializer).
+    """
+    _validar_quien_cambia(usuario)
+    _validar_destino(nuevo_estado)
+    pedidos = _bloquear_pedidos(ids)
+    if len(pedidos) != len(set(ids)):
+        raise Pedido.DoesNotExist("Alguno de los pedidos no existe.")
+    rechazados = _no_pueden_cambiar(pedidos, nuevo_estado)
+    if rechazados:
+        raise ConflictoError(
+            "RN-10",
+            _detalle_masivo_invalido(rechazados, nuevo_estado),
+            extra={
+                "pedidos": [
+                    {
+                        "id": p.pk,
+                        "numero": p.numero,
+                        "estado_actual": p.estado,
+                        "permitidos": _permitidos(p.estado),
+                    }
+                    for p in rechazados
+                ]
+            },
+        )
+    _aplicar_cambio(pedidos, nuevo_estado, usuario, "", momento)
+    return pedidos
+
+
+def _validar_quien_cambia(usuario) -> None:
+    """RN-10: solo Administrador y Operador avanzan estados."""
+    if usuario.rol not in ROLES_QUE_CAMBIAN_ESTADO:
+        raise AccesoDenegadoError(
+            "RN-10", "Solo un administrador o un operador puede cambiar el estado de un pedido."
+        )
+
+
+def _validar_destino(nuevo_estado: str) -> None:
+    """Las cancelaciones (RN-03 y RN-11) todavía no se hacen con el cambio de estado."""
+    if nuevo_estado == EstadoPedido.CANCELADO:
+        raise ReglaDeNegocioError(
+            "RN-10",
+            "Cancelar un pedido todavía no está disponible. Por ahora el cambio de estado "
+            "solo pasa pedidos a En preparación, Despachado, Entregado o No entregado.",
+        )
+
+
+def _bloquear_pedidos(ids_pedidos: Sequence[int]) -> list[Pedido]:
+    """Bloquea los pedidos en orden de id (ver "Orden de los bloqueos") y los devuelve
+    con el estado ya bloqueado: nadie lo cambia hasta que termine la transacción."""
+    return list(
+        Pedido.objects.select_for_update(of=("self",)).filter(pk__in=ids_pedidos).order_by("pk")
+    )
+
+
+def _permitidos(estado: str) -> list[str]:
+    """Los estados a los que puede pasar `estado`, según TRANSICIONES (la tabla del CHECK)."""
+    return [str(siguiente) for siguiente in TRANSICIONES[EstadoPedido(estado)]]
+
+
+def _no_pueden_cambiar(pedidos: Sequence[Pedido], nuevo_estado: str) -> list[Pedido]:
+    """RN-10: los pedidos para los que `estado → nuevo_estado` no está en TRANSICIONES."""
+    return [p for p in pedidos if nuevo_estado not in _permitidos(p.estado)]
+
+
+def _nombre_estado(estado: str) -> str:
+    """Ejemplo: «En preparación»."""
+    return f"«{EstadoPedido(estado).label}»"
+
+
+def _enumerar(partes: Sequence[str], conjuncion: str = "y") -> str:
+    """["a", "b", "c"] → "a, b y c"."""
+    if len(partes) == 1:
+        return partes[0]
+    return f"{', '.join(partes[:-1])} {conjuncion} {partes[-1]}"
+
+
+def _detalle_transicion_invalida(pedido: Pedido, nuevo_estado: str) -> str:
+    actual = _nombre_estado(pedido.estado)
+    if pedido.estado == nuevo_estado:
+        return f"El pedido {pedido.numero} ya está {actual}."
+    permitidos = _permitidos(pedido.estado)
+    if permitidos:
+        siguiente = _enumerar([_nombre_estado(e) for e in permitidos], "o")
+        despues = f"Desde {actual} solo puede pasar a {siguiente}."
+    else:
+        despues = f"{actual} es un estado final."
+    return (
+        f"El pedido {pedido.numero} está {actual}: no se puede pasar a "
+        f"{_nombre_estado(nuevo_estado)}. {despues}"
+    )
+
+
+def _detalle_masivo_invalido(rechazados: Sequence[Pedido], nuevo_estado: str) -> str:
+    destino = _nombre_estado(nuevo_estado)
+    lista = _enumerar([f"{p.numero} ({_nombre_estado(p.estado)})" for p in rechazados])
+    if len(rechazados) == 1:
+        inicio = f"El pedido {lista} no puede pasar a {destino}"
+        accion = "Sacalo"
+    else:
+        inicio = f"{len(rechazados)} pedidos no pueden pasar a {destino}: {lista}"
+        accion = "Sacalos"
+    return f"{inicio}. {accion} de la selección para cambiar los demás. No se cambió ninguno."
+
+
+def _aplicar_cambio(
+    pedidos: Sequence[Pedido],
+    nuevo_estado: str,
+    usuario,
+    motivo: str,
+    momento: datetime | None,
+) -> None:
+    """Guarda el nuevo estado y una fila de historial por pedido. Los pedidos ya están
+    bloqueados y validados."""
+    momento = momento or timezone.now()
+    if nuevo_estado == EstadoPedido.NO_ENTREGADO:
+        _devolver_stock(pedidos)
+    historial = []
+    for pedido in pedidos:
+        historial.append(
+            HistorialEstado(
+                pedido=pedido,
+                estado_anterior=pedido.estado,
+                estado_nuevo=nuevo_estado,
+                usuario=usuario,
+                fecha=momento,
+                motivo=motivo,
+            )
+        )
+        pedido.estado = nuevo_estado
+        pedido.actualizado_en = timezone.now()
+    Pedido.objects.bulk_update(pedidos, ["estado", "actualizado_en"])
+    HistorialEstado.objects.bulk_create(historial)
+
+
+def _devolver_stock(pedidos: Sequence[Pedido]) -> None:
+    """RN-06: suma al stock lo que tenían reservado los pedidos. Bloquea los productos
+    después de los pedidos y en orden de id (ver "Orden de los bloqueos")."""
+    cantidades = dict(
+        ItemPedido.objects.filter(pedido__in=pedidos)
+        .values("producto_id")
+        .annotate(total=Sum("cantidad"))
+        .values_list("producto_id", "total")
+    )
+    productos = _bloquear_productos(set(cantidades))
+    for producto_id, cantidad in cantidades.items():
+        productos[producto_id].stock_disponible += cantidad
+    Producto.objects.bulk_update(productos.values(), ["stock_disponible"])
 
 
 def _describir_fecha(fecha: date) -> str:
