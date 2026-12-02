@@ -56,6 +56,7 @@ def test_el_cliente_confirma_un_pedido_y_recibe_numero_fecha_corte_y_total(api, 
         "fecha_entrega": "2026-12-08",
         "corte": "2026-12-07T18:00:00-03:00",
         "puede_modificar": True,
+        "puede_cancelar": True,
         "estado": "CONFIRMADO",
         "total": "154000.00",
         "observaciones": "Por la tarde",
@@ -79,6 +80,7 @@ def test_el_cliente_confirma_un_pedido_y_recibe_numero_fecha_corte_y_total(api, 
                 "motivo": "",
             }
         ],
+        "modificaciones": [],
     }
 
 
