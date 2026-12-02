@@ -19,8 +19,10 @@ from .models import Pedido
 from .serializers import (
     CambiarEstadoMasivoSerializer,
     CambiarEstadoSerializer,
+    CancelarPedidoSerializer,
     CrearPedidoDocSerializer,
     CrearPedidoSerializer,
+    ModificarPedidoSerializer,
     PedidoFiltroSerializer,
     PedidoResumenSerializer,
     PedidoSerializer,
@@ -61,11 +63,14 @@ from .serializers import (
     ),
 )
 class PedidoViewSet(viewsets.GenericViewSet):
-    """Pedidos: listado y detalle (HU-10), alta (HU-09 y HU-11) y cambio de estado (HU-13).
+    """Pedidos: listado y detalle (HU-10), alta (HU-09 y HU-11), cambio de estado (HU-13),
+    modificación y cancelación (HU-12 y HU-14).
 
     Ver: los tres roles; el CLIENTE solo los de su comercio (RN-12). Crear: los tres
     roles; el CLIENTE para su comercio, ADMIN y OPERADOR a nombre de un comercio.
-    Cambiar el estado: solo ADMIN y OPERADOR (RN-10).
+    Cambiar el estado: solo ADMIN y OPERADOR (RN-10). Modificar y cancelar: los tres
+    roles, el CLIENTE solo los suyos (un pedido ajeno da 404); las reglas de corte, rol
+    y motivo (RN-03 y RN-11) las aplica el servicio.
     """
 
     serializer_class = PedidoSerializer
@@ -73,7 +78,7 @@ class PedidoViewSet(viewsets.GenericViewSet):
     # que filtran por rol (RN-12).
     queryset = Pedido.objects.none()
     pagination_class = PaginacionEstandar
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "put", "head", "options"]
     permission_classes = [IsAdmin | IsOperador | IsCliente]
 
     def _cliente_del_pedido(self, datos):
@@ -197,5 +202,50 @@ class PedidoViewSet(viewsets.GenericViewSet):
         pedidos = selectors.listar_pedidos(request.user).filter(pk__in=ids)
         return Response(PedidoResumenSerializer(pedidos, many=True).data)
 
+    @extend_schema(
+        request=ModificarPedidoSerializer,
+        responses=PedidoSerializer,
+        description=(
+            "Reemplaza los ítems del pedido. Solo CONFIRMADO y antes del corte, para los "
+            "tres roles; el CLIENTE solo los suyos (RN-03: si no, 409). Los ítems sin "
+            "cambios conservan su precio y los nuevos o con otra cantidad toman el vigente "
+            "(RN-05); el stock se ajusta por la diferencia (RN-06) y el total tiene que "
+            "llegar al mínimo de la zona (RN-01). Mismos errores que al crear: 400 (RN-01, "
+            "RN-05, RN-06, RN-07, RN-09 de un producto, con `item`), 403 (RN-09 comercio o "
+            "lista inactivos). La modificación queda en `modificaciones`."
+        ),
+    )
+    @action(detail=True, methods=["put"], url_path="items")
+    def items(self, request, pk=None):
+        entrada = ModificarPedidoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        pedido = get_object_or_404(selectors.pedidos_visibles(request.user), pk=pk)
+        services.modificar_pedido(pedido, entrada.validated_data["items"], request.user)
+        pedido = selectors.pedidos_con_detalle(request.user).get(pk=pedido.pk)
+        return Response(self._detalle(pedido))
+
+    @extend_schema(
+        request=CancelarPedidoSerializer,
+        responses=PedidoSerializer,
+        description=(
+            "Cancela el pedido, devuelve el stock (RN-06) y deja el `motivo` en el "
+            "historial. CONFIRMADO y antes del corte: los tres roles (el CLIENTE los suyos), "
+            "motivo opcional (RN-03). Pasado el corte, o EN_PREPARACION: solo ADMIN y con "
+            "motivo (RN-11): el CLIENTE recibe 409 RN-03, el OPERADOR 403 RN-11 y sin "
+            "motivo es 400 RN-11. DESPACHADO o un estado final: 409 RN-10 con "
+            "`estado_actual` y `permitidos`."
+        ),
+    )
+    @action(detail=True, methods=["post"], url_path="cancelar")
+    def cancelar(self, request, pk=None):
+        entrada = CancelarPedidoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        pedido = get_object_or_404(selectors.pedidos_visibles(request.user), pk=pk)
+        services.cancelar_pedido(pedido, request.user, motivo=entrada.validated_data["motivo"])
+        pedido = selectors.pedidos_con_detalle(request.user).get(pk=pedido.pk)
+        return Response(self._detalle(pedido))
+
     def _detalle(self, pedido):
-        return PedidoSerializer(pedido, context={"ahora": timezone.now()}).data
+        return PedidoSerializer(
+            pedido, context={"ahora": timezone.now(), "usuario": self.request.user}
+        ).data
