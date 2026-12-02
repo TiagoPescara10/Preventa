@@ -348,6 +348,34 @@ MATRIZ = [
             "items": [{"producto": ctx.producto.pk, "cantidad": 4}],
         },
     ),
+    # --- Avanzar estado (preparación, despacho, entrega): Admin y Operador (RN-10). El
+    # Cliente recibe 403 también con un pedido suyo: no es que no lo vea, es que no puede. ---
+    Fila(
+        "avanzar estado de un pedido",
+        "post",
+        "pedido-estado",
+        admin_y_operador(),
+        args=_pedido_ajeno,
+        body=lambda ctx: {"estado": "EN_PREPARACION"},
+    ),
+    Fila(
+        "avanzar estado de un pedido propio",
+        "post",
+        "pedido-estado",
+        admin_y_operador(),
+        args=_pedido_propio,
+        body=lambda ctx: {"estado": "EN_PREPARACION"},
+    ),
+    Fila(
+        "avanzar estado de varios pedidos",
+        "post",
+        "pedido-estado-masivo",
+        admin_y_operador(),
+        body=lambda ctx: {
+            "ids": [ctx.pedido_propio.pk, ctx.pedido_ajeno.pk],
+            "estado": "EN_PREPARACION",
+        },
+    ),
 ]
 
 # Rutas que a propósito no requieren autenticación.

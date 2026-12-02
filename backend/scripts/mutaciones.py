@@ -7,8 +7,9 @@ que no cambian el comportamiento).
 
 Uso, desde backend/ y con la base de tests disponible (Postgres en el puerto 5433):
 
-    .venv/bin/python scripts/mutaciones.py              # los dos grupos
+    .venv/bin/python scripts/mutaciones.py              # todos los grupos
     .venv/bin/python scripts/mutaciones.py servicios    # crear_pedido (~15 minutos)
+    .venv/bin/python scripts/mutaciones.py estados      # cambio de estado (~10 minutos)
     .venv/bin/python scripts/mutaciones.py fechas       # fecha de entrega (~10 segundos)
 
 Imprime una tabla en Markdown (la de docs/pruebas.md) y termina con código 1 si alguna
@@ -154,6 +155,83 @@ SERVICIOS = Grupo(
     ],
 )
 
+ESTADOS = Grupo(
+    archivo="apps/pedidos/services.py",
+    tests="apps/pedidos/tests/test_cambiar_estado.py",
+    mutaciones=[
+        Mutacion(
+            "Sin `select_for_update` en los pedidos",
+            'Pedido.objects.select_for_update(of=("self",))',
+            "Pedido.objects",
+        ),
+        Mutacion(
+            "Bloquea los pedidos sin orden de id",
+            '.filter(pk__in=ids_pedidos)\n        .order_by("pk")',
+            ".filter(pk__in=ids_pedidos)",
+        ),
+        Mutacion(
+            "RN-10: acepta cualquier transición",
+            "if nuevo_estado not in _permitidos(p.estado)",
+            "if False",
+        ),
+        Mutacion(
+            "RN-10: acepta quedarse en el mismo estado",
+            "if nuevo_estado not in _permitidos(p.estado)",
+            "if nuevo_estado not in _permitidos(p.estado) and nuevo_estado != p.estado",
+        ),
+        Mutacion(
+            "RN-10: el individual no valida la transición",
+            "if _no_pueden_cambiar([pedido], nuevo_estado):",
+            "if False:",
+        ),
+        Mutacion(
+            "RN-10: un cliente puede cambiar el estado",
+            "if usuario.rol not in ROLES_QUE_CAMBIAN_ESTADO:",
+            "if False:",
+        ),
+        Mutacion(
+            "RN-10: no guarda el historial",
+            "    HistorialEstado.objects.bulk_create(historial)\n",
+            "",
+        ),
+        Mutacion(
+            "RN-10: el historial no guarda el motivo",
+            "                motivo=motivo,\n",
+            "",
+        ),
+        Mutacion(
+            "RN-10: el masivo cambia los que puede (parcial)",
+            "    if rechazados:\n",
+            "    if rechazados and len(rechazados) == len(pedidos):\n",
+        ),
+        Mutacion(
+            "RN-10: el masivo informa solo el primer pedido que falla",
+            "                    for p in rechazados\n",
+            "                    for p in rechazados[:1]\n",
+        ),
+        Mutacion(
+            "Acepta cancelaciones",
+            "if nuevo_estado == EstadoPedido.CANCELADO:",
+            "if False:",
+        ),
+        Mutacion(
+            "RN-06: NO_ENTREGADO no devuelve el stock",
+            "        _devolver_stock(pedidos)\n",
+            "        pass\n",
+        ),
+        Mutacion(
+            "RN-06: devuelve el stock con cualquier cambio",
+            "if nuevo_estado == EstadoPedido.NO_ENTREGADO:",
+            "if True:",
+        ),
+        Mutacion(
+            "RN-06: devuelve el stock de todos los pedidos",
+            "ItemPedido.objects.filter(pedido__in=pedidos)",
+            "ItemPedido.objects.all()",
+        ),
+    ],
+)
+
 FECHAS = Grupo(
     archivo="apps/pedidos/fechas.py",
     tests="apps/pedidos/tests/test_fechas.py",
@@ -218,7 +296,7 @@ FECHAS = Grupo(
     ],
 )
 
-GRUPOS = {"servicios": SERVICIOS, "fechas": FECHAS}
+GRUPOS = {"servicios": SERVICIOS, "estados": ESTADOS, "fechas": FECHAS}
 
 
 def correr_tests(tests: str) -> tuple[int, str]:

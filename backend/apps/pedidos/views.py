@@ -17,6 +17,8 @@ from core.permissions import IsAdmin, IsCliente, IsOperador
 from . import selectors, services
 from .models import Pedido
 from .serializers import (
+    CambiarEstadoMasivoSerializer,
+    CambiarEstadoSerializer,
     CrearPedidoDocSerializer,
     CrearPedidoSerializer,
     PedidoFiltroSerializer,
@@ -59,10 +61,11 @@ from .serializers import (
     ),
 )
 class PedidoViewSet(viewsets.GenericViewSet):
-    """Pedidos: listado y detalle (HU-10) y alta (HU-09 y HU-11).
+    """Pedidos: listado y detalle (HU-10), alta (HU-09 y HU-11) y cambio de estado (HU-13).
 
     Ver: los tres roles; el CLIENTE solo los de su comercio (RN-12). Crear: los tres
     roles; el CLIENTE para su comercio, ADMIN y OPERADOR a nombre de un comercio.
+    Cambiar el estado: solo ADMIN y OPERADOR (RN-10).
     """
 
     serializer_class = PedidoSerializer
@@ -137,6 +140,62 @@ class PedidoViewSet(viewsets.GenericViewSet):
         entrada.is_valid(raise_exception=True)
         entrega = services.proxima_entrega(self._cliente_del_pedido(entrada.validated_data))
         return Response(ProximaEntregaSerializer(entrega).data)
+
+    @extend_schema(
+        request=CambiarEstadoSerializer,
+        responses=PedidoSerializer,
+        description=(
+            "Pasa el pedido a `estado` y lo registra en el historial con el usuario, la "
+            "fecha y el `motivo` (opcional). Solo ADMIN y OPERADOR. Por ahora: CONFIRMADO → "
+            "EN_PREPARACION → DESPACHADO → ENTREGADO o NO_ENTREGADO; NO_ENTREGADO devuelve "
+            "el stock (RN-06). Una transición que no está en el diagrama, o al mismo estado, "
+            "responde 409 RN-10 con `estado_actual` y `permitidos`. Cancelar todavía no está "
+            "disponible por acá (400 RN-10)."
+        ),
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="estado",
+        permission_classes=[IsAdmin | IsOperador],
+    )
+    def estado(self, request, pk=None):
+        entrada = CambiarEstadoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        pedido = get_object_or_404(selectors.pedidos_visibles(request.user), pk=pk)
+        services.cambiar_estado(
+            pedido,
+            entrada.validated_data["estado"],
+            request.user,
+            motivo=entrada.validated_data["motivo"],
+        )
+        pedido = selectors.pedidos_con_detalle(request.user).get(pk=pedido.pk)
+        return Response(self._detalle(pedido))
+
+    @extend_schema(
+        request=CambiarEstadoMasivoSerializer,
+        responses=PedidoResumenSerializer(many=True),
+        description=(
+            "Pasa varios pedidos a `estado` a la vez: todos o ninguno. Mismas reglas que el "
+            "cambio de un pedido. Si alguno no puede, responde 409 RN-10 con `pedidos`: la "
+            "lista de todos los que fallan (id, numero, estado_actual y permitidos), y no "
+            "cambia ninguno. Ids inexistentes, repetidos o más de 200: 400."
+        ),
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="estado-masivo",
+        permission_classes=[IsAdmin | IsOperador],
+        pagination_class=None,
+    )
+    def estado_masivo(self, request):
+        entrada = CambiarEstadoMasivoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        ids = entrada.validated_data["ids"]
+        services.cambiar_estado_masivo(ids, entrada.validated_data["estado"], request.user)
+        pedidos = selectors.listar_pedidos(request.user).filter(pk__in=ids)
+        return Response(PedidoResumenSerializer(pedidos, many=True).data)
 
     def _detalle(self, pedido):
         return PedidoSerializer(pedido, context={"ahora": timezone.now()}).data
