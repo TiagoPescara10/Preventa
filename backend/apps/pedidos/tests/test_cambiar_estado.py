@@ -184,14 +184,14 @@ def test_rn10_pasar_al_mismo_estado_es_409(e):
 
 
 @pytest.mark.parametrize("actual", list(EstadoPedido))
-def test_las_cancelaciones_todavia_no_se_hacen_por_aca(e, actual):
+def test_las_cancelaciones_no_se_hacen_por_el_cambio_de_estado(e, actual):
     pedido = nuevo_pedido(e, actual)
 
     with pytest.raises(ReglaDeNegocioError) as error:
         cambiar(pedido, X, e.admin, motivo="El cliente cerró")
 
     assert (error.value.codigo, error.value.status_code) == ("RN-10", 400)
-    assert "Cancelar un pedido todavía no está disponible" in error.value.detalle
+    assert "Los pedidos se cancelan con «Cancelar pedido»" in error.value.detalle
     pedido.refresh_from_db()
     assert pedido.estado == actual
     assert (stock(e.yerba), stock(e.aceite)) == (50, 5)

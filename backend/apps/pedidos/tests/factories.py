@@ -11,7 +11,13 @@ import factory
 
 from apps.catalogo.tests.factories import ProductoFactory
 from apps.clientes.tests.factories import ClienteFactory
-from apps.pedidos.models import EstadoPedido, HistorialEstado, ItemPedido, Pedido
+from apps.pedidos.models import (
+    EstadoPedido,
+    HistorialEstado,
+    ItemPedido,
+    ModificacionPedido,
+    Pedido,
+)
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
 
@@ -52,3 +58,18 @@ class HistorialEstadoFactory(factory.django.DjangoModelFactory):
     estado_anterior = None
     estado_nuevo = EstadoPedido.CONFIRMADO
     usuario = factory.SelfAttribute("pedido.creado_por")
+
+
+class ModificacionPedidoFactory(factory.django.DjangoModelFactory):
+    """Una modificación: la yerba pasó de 4 a 6 bultos."""
+
+    class Meta:
+        model = ModificacionPedido
+
+    pedido = factory.SubFactory(PedidoFactory)
+    usuario = factory.SubFactory(UsuarioFactory, rol=Rol.OPERADOR)
+    total_anterior = Decimal("154000.00")
+    total_nuevo = Decimal("231000.00")
+    cambios = factory.LazyFunction(
+        lambda: [{"producto": 1, "nombre": "Yerba", "antes": 4, "despues": 6}]
+    )

@@ -1,4 +1,5 @@
-"""Modelos de la app pedidos: Pedido, ItemPedido, HistorialEstado y ContadorPedidos.
+"""Modelos de la app pedidos: Pedido, ItemPedido, HistorialEstado, ModificacionPedido y
+ContadorPedidos.
 
 Las reglas (RN-xx) se aplican en services.py. Las restricciones de la base que se definen
 acá son el respaldo: si algo se saltea los servicios (SQL directo, un bug), la base lo
@@ -224,6 +225,41 @@ class HistorialEstado(TimeStampedModel):
     def __str__(self):
         anterior = self.estado_anterior or "alta"
         return f"{self.pedido.numero}: {anterior} → {self.estado_nuevo}"
+
+
+class ModificacionPedido(TimeStampedModel):
+    """Una modificación de los ítems de un pedido: quién, cuándo y qué cambió (HU-12).
+
+    HistorialEstado registra solo cambios de estado; modificar los ítems no cambia el
+    estado, así que va acá. `cambios` es una lista con un elemento por producto cuya
+    cantidad cambió: {"producto": id, "nombre": str, "antes": n, "despues": n}; un
+    producto nuevo tiene `antes` 0 y uno que se sacó tiene `despues` 0. La arma
+    services.modificar_pedido.
+    """
+
+    pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name="modificaciones")
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="modificaciones_de_pedidos"
+    )
+    fecha = models.DateTimeField(default=timezone.now)
+    total_anterior = models.DecimalField("total anterior", max_digits=12, decimal_places=2)
+    total_nuevo = models.DecimalField("total nuevo", max_digits=12, decimal_places=2)
+    cambios = models.JSONField(default=list)
+
+    class Meta:
+        verbose_name = "modificación de pedido"
+        verbose_name_plural = "modificaciones de pedidos"
+        ordering = ["pedido", "fecha", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(total_anterior__gte=0, total_nuevo__gte=0),
+                name="modificacion_totales_no_negativos",
+                violation_error_message="Los totales no pueden ser negativos.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.pedido.numero}: modificado el {self.fecha:%d/%m/%Y %H:%M}"
 
 
 class ContadorPedidos(models.Model):

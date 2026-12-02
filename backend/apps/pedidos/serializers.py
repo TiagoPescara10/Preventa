@@ -12,7 +12,7 @@ from apps.clientes.models import Cliente
 
 from . import services
 from .fechas import corte_de
-from .models import EstadoPedido, HistorialEstado, ItemPedido, Pedido
+from .models import EstadoPedido, HistorialEstado, ItemPedido, ModificacionPedido, Pedido
 
 
 @extend_schema_field(OpenApiTypes.INT)
@@ -77,6 +77,25 @@ class CrearPedidoSerializer(ConClienteParaStaff):
     items = ItemEntradaSerializer(many=True, allow_empty=True)
     observaciones = serializers.CharField(
         max_length=500, required=False, allow_blank=True, default=""
+    )
+
+
+class ModificarPedidoSerializer(serializers.Serializer):
+    """Los ítems nuevos del pedido: reemplazan a los actuales (HU-12).
+
+    Igual que al crear, precios y totales no se leen (RN-08) e `items` puede venir vacío
+    para que la RN-07 responda con su código.
+    """
+
+    items = ItemEntradaSerializer(many=True, allow_empty=True)
+
+
+class CancelarPedidoSerializer(serializers.Serializer):
+    """El motivo de la cancelación: opcional antes del corte, obligatorio después (RN-11,
+    lo controla el servicio)."""
+
+    motivo = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, allow_null=True, default=""
     )
 
 
@@ -180,19 +199,34 @@ class HistorialEstadoSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class ModificacionPedidoSerializer(serializers.ModelSerializer):
+    usuario = serializers.CharField(source="usuario.nombre", read_only=True)
+
+    class Meta:
+        model = ModificacionPedido
+        fields = ["fecha", "usuario", "total_anterior", "total_nuevo", "cambios"]
+        read_only_fields = fields
+
+
 class PedidoSerializer(serializers.ModelSerializer):
-    """Detalle de un pedido: ítems, historial de estados y corte de su entrega.
+    """Detalle de un pedido: ítems, historial de estados, modificaciones y corte.
 
     - `corte`: hasta cuándo se puede modificar o cancelar (RN-03), en hora de Córdoba.
-    - `puede_modificar`: si todavía se puede (CONFIRMADO y antes del corte). Se calcula
-      con `context["ahora"]` si viene, o con la hora actual.
+    - `puede_modificar`: si todavía se pueden cambiar los ítems (CONFIRMADO y antes del
+      corte; igual para los tres roles).
+    - `puede_cancelar`: si el usuario del request lo puede cancelar: antes del corte
+      cualquiera de los tres roles; pasado el corte o en preparación, solo ADMIN (RN-11).
+    Se calculan con `context["ahora"]` si viene, o con la hora actual, y
+    `context["usuario"]`.
     """
 
     comercio = serializers.CharField(source="cliente.nombre_fantasia", read_only=True)
     corte = serializers.SerializerMethodField()
     puede_modificar = serializers.SerializerMethodField()
+    puede_cancelar = serializers.SerializerMethodField()
     items = ItemPedidoSerializer(many=True, read_only=True)
     historial = HistorialEstadoSerializer(many=True, read_only=True)
+    modificaciones = ModificacionPedidoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Pedido
@@ -204,11 +238,13 @@ class PedidoSerializer(serializers.ModelSerializer):
             "fecha_entrega",
             "corte",
             "puede_modificar",
+            "puede_cancelar",
             "estado",
             "total",
             "observaciones",
             "items",
             "historial",
+            "modificaciones",
         ]
         read_only_fields = fields
 
@@ -219,8 +255,13 @@ class PedidoSerializer(serializers.ModelSerializer):
         )
 
     def get_puede_modificar(self, pedido) -> bool:
-        ahora = self.context.get("ahora") or timezone.now()
-        return services.puede_modificarse(pedido, ahora)
+        return services.puede_modificarse(pedido, self._ahora())
+
+    def get_puede_cancelar(self, pedido) -> bool:
+        return services.puede_cancelarse(pedido, self.context["usuario"], self._ahora())
+
+    def _ahora(self):
+        return self.context.get("ahora") or timezone.now()
 
 
 class PedidoResumenSerializer(serializers.ModelSerializer):

@@ -10,7 +10,7 @@ from django.db.models import Count, Prefetch, Q, QuerySet
 
 from apps.usuarios.models import Rol
 
-from .models import HistorialEstado, ItemPedido, Pedido
+from .models import HistorialEstado, ItemPedido, ModificacionPedido, Pedido
 
 
 def pedidos_visibles(usuario) -> QuerySet[Pedido]:
@@ -63,10 +63,10 @@ def listar_pedidos(
 
 
 def pedidos_con_detalle(usuario) -> QuerySet[Pedido]:
-    """Pedidos visibles para `usuario` con todo lo del detalle en 3 consultas fijas.
+    """Pedidos visibles para `usuario` con todo lo del detalle en 4 consultas fijas.
 
-    Cliente y zona van en la consulta del pedido; los ítems (con su producto) y el
-    historial (con su usuario) en una consulta cada uno.
+    Cliente y zona van en la consulta del pedido; los ítems (con su producto), el
+    historial y las modificaciones (con su usuario) en una consulta cada uno.
     """
     return (
         pedidos_visibles(usuario)
@@ -76,6 +76,12 @@ def pedidos_con_detalle(usuario) -> QuerySet[Pedido]:
             Prefetch(
                 "historial",
                 queryset=HistorialEstado.objects.select_related("usuario").order_by("fecha", "id"),
+            ),
+            Prefetch(
+                "modificaciones",
+                queryset=ModificacionPedido.objects.select_related("usuario").order_by(
+                    "fecha", "id"
+                ),
             ),
         )
     )

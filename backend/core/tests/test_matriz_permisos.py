@@ -24,7 +24,7 @@ from apps.catalogo.tests.factories import (
     ProductoFactory,
 )
 from apps.clientes.tests.factories import ClienteFactory, ZonaFactory
-from apps.pedidos.tests.factories import PedidoFactory
+from apps.pedidos.tests.factories import ItemPedidoFactory, PedidoFactory
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
 
@@ -68,8 +68,10 @@ class Contexto:
     categoria: object
     producto: object
     lista: object  # lista de precios sin clientes asignados
-    pedido_propio: object  # pedido del comercio del usuario CLIENTE
-    pedido_ajeno: object  # pedido de otro comercio
+    pedido_propio: object  # pedido del comercio del usuario CLIENTE (ya pasó el corte)
+    pedido_ajeno: object  # pedido de otro comercio (ya pasó el corte)
+    pedido_futuro_propio: object  # del comercio del CLIENTE, todavía antes del corte
+    pedido_futuro_ajeno: object  # de otro comercio, todavía antes del corte
 
 
 @dataclass
@@ -116,6 +118,14 @@ def _pedido_propio(ctx):
 
 def _pedido_ajeno(ctx):
     return [ctx.pedido_ajeno.pk]
+
+
+def _pedido_futuro_propio(ctx):
+    return [ctx.pedido_futuro_propio.pk]
+
+
+def _pedido_futuro_ajeno(ctx):
+    return [ctx.pedido_futuro_ajeno.pk]
 
 
 MATRIZ = [
@@ -376,6 +386,47 @@ MATRIZ = [
             "estado": "EN_PREPARACION",
         },
     ),
+    # --- Modificar o cancelar pedido antes del corte: los tres roles, el Cliente solo los
+    # suyos (uno ajeno no existe para él: 404). Cancelar después del corte: solo el
+    # Administrador (RN-11); el Cliente recibe 409 RN-03 (el pedido quedó bloqueado). ---
+    Fila(
+        "modificar pedido propio antes del corte",
+        "put",
+        "pedido-items",
+        todos_autenticados(),
+        args=_pedido_futuro_propio,
+        body=lambda ctx: {"items": [{"producto": ctx.producto.pk, "cantidad": 5}]},
+    ),
+    Fila(
+        "modificar pedido ajeno",
+        "put",
+        "pedido-items",
+        esperado(200, 200, 404),
+        args=_pedido_futuro_ajeno,
+        body=lambda ctx: {"items": [{"producto": ctx.producto.pk, "cantidad": 5}]},
+    ),
+    Fila(
+        "cancelar pedido propio antes del corte",
+        "post",
+        "pedido-cancelar",
+        todos_autenticados(),
+        args=_pedido_futuro_propio,
+    ),
+    Fila(
+        "cancelar pedido ajeno antes del corte",
+        "post",
+        "pedido-cancelar",
+        esperado(200, 200, 404),
+        args=_pedido_futuro_ajeno,
+    ),
+    Fila(
+        "cancelar pedido después del corte",
+        "post",
+        "pedido-cancelar",
+        esperado(200, 403, 409),
+        args=_pedido_propio,
+        body=lambda ctx: {"motivo": "El comercio cerró por duelo"},
+    ),
 ]
 
 # Rutas que a propósito no requieren autenticación.
@@ -402,12 +453,25 @@ def test_matriz_de_permisos(fila, rol):
         lista=ListaPreciosFactory(),
         pedido_propio=None,
         pedido_ajeno=None,
+        pedido_futuro_propio=None,
+        pedido_futuro_ajeno=None,
     )
     # Fecha pasada: así "crear pedido" (que usa la hora real) nunca choca con la RN-04.
     ctx.pedido_propio = PedidoFactory(cliente=ctx.cliente_propio, fecha_entrega=date(2025, 1, 7))
     ctx.pedido_ajeno = PedidoFactory(cliente=ctx.cliente_ajeno, fecha_entrega=date(2025, 1, 7))
-    # El producto tiene precio en la lista del comercio propio, así el Cliente lo puede pedir.
+    # Lejos en el futuro: siempre antes del corte, se modifican y cancelan libremente.
+    ctx.pedido_futuro_propio = PedidoFactory(
+        cliente=ctx.cliente_propio, fecha_entrega=date(2099, 1, 6)
+    )
+    ctx.pedido_futuro_ajeno = PedidoFactory(
+        cliente=ctx.cliente_ajeno, fecha_entrega=date(2099, 1, 6)
+    )
+    for pedido in (ctx.pedido_futuro_propio, ctx.pedido_futuro_ajeno):
+        ItemPedidoFactory(pedido=pedido, producto=ctx.producto, cantidad=4)
+    # El producto tiene precio en la lista de los dos comercios: el Cliente lo puede pedir y
+    # Admin y Operador pueden modificar pedidos de cualquiera de los dos.
     PrecioFactory(lista=ctx.cliente_propio.lista_precios, producto=ctx.producto)
+    PrecioFactory(lista=ctx.cliente_ajeno.lista_precios, producto=ctx.producto)
     api = APIClient()
     if rol != ANONIMO:
         user = UsuarioFactory(rol=rol, cliente=ctx.cliente_propio if rol == Rol.CLIENTE else None)

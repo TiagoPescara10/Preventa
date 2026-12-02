@@ -1,4 +1,4 @@
-"""Admin de Django de pedidos: solo lectura, con ítems e historial en línea."""
+"""Admin de Django de pedidos: solo lectura, con ítems, historial y modificaciones en línea."""
 
 from decimal import Decimal
 
@@ -37,7 +37,7 @@ def test_el_listado_muestra_los_pedidos(admin_client, pedido):
     assert "A-1042" in response.content.decode()
 
 
-def test_el_detalle_es_de_solo_lectura_con_items_e_historial(admin_client, pedido):
+def test_el_detalle_es_de_solo_lectura_con_items_historial_y_modificaciones(admin_client, pedido):
     response = admin_client.get(reverse("admin:pedidos_pedido_change", args=[pedido.pk]))
 
     assert response.status_code == 200
@@ -46,7 +46,7 @@ def test_el_detalle_es_de_solo_lectura_con_items_e_historial(admin_client, pedid
     assert not response.context["has_delete_permission"]
     assert 'name="_save"' not in response.content.decode()
     inlines = {f.opts.model._meta.model_name for f in response.context["inline_admin_formsets"]}
-    assert inlines == {"itempedido", "historialestado"}
+    assert inlines == {"itempedido", "historialestado", "modificacionpedido"}
     item = pedido.items.get()
     assert item.producto.nombre in response.content.decode()
 

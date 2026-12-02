@@ -1,13 +1,14 @@
 """Registro en el admin de Django de los modelos de pedidos.
 
-Todo es de solo lectura: los pedidos, sus ítems, su estado y su historial cambian solo
+Todo es de solo lectura: los pedidos, sus ítems, su estado, su historial y sus
+modificaciones cambian solo
 por services.py, que aplica las reglas (stock, precios, transiciones, numeración). El
 admin sirve para consultar.
 """
 
 from django.contrib import admin
 
-from .models import ContadorPedidos, HistorialEstado, ItemPedido, Pedido
+from .models import ContadorPedidos, HistorialEstado, ItemPedido, ModificacionPedido, Pedido
 
 
 class SoloLecturaMixin:
@@ -37,6 +38,13 @@ class HistorialEstadoInline(SoloLecturaMixin, admin.TabularInline):
     extra = 0
 
 
+class ModificacionPedidoInline(SoloLecturaMixin, admin.TabularInline):
+    model = ModificacionPedido
+    fields = ["fecha", "usuario", "total_anterior", "total_nuevo", "cambios"]
+    readonly_fields = fields
+    extra = 0
+
+
 @admin.register(Pedido)
 class PedidoAdmin(SoloLecturaMixin, admin.ModelAdmin):
     list_display = ["numero", "cliente", "zona", "fecha_entrega", "estado", "total"]
@@ -44,7 +52,7 @@ class PedidoAdmin(SoloLecturaMixin, admin.ModelAdmin):
     search_fields = ["numero", "cliente__nombre_fantasia", "cliente__razon_social"]
     list_select_related = ["cliente", "zona"]
     date_hierarchy = "fecha_entrega"
-    inlines = [ItemPedidoInline, HistorialEstadoInline]
+    inlines = [ItemPedidoInline, HistorialEstadoInline, ModificacionPedidoInline]
 
 
 @admin.register(ContadorPedidos)

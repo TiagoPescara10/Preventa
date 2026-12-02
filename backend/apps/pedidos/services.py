@@ -8,8 +8,9 @@ Es la capa más testeada (tests/test_services.py y tests/test_crear_pedido.py).
 dos transacciones nunca se esperan en cruz y no hay deadlocks:
 
 - crear_pedido: cliente → productos (por id ascendente) → contador de números.
-- cambiar_estado y cambiar_estado_masivo: pedidos (por id ascendente) → productos (por id
-  ascendente, solo al marcar NO_ENTREGADO, para devolver el stock).
+- cambiar_estado, cambiar_estado_masivo, modificar_pedido y cancelar_pedido: pedidos (por
+  id ascendente) → productos (por id ascendente: los del pedido para devolver el stock al
+  marcar NO_ENTREGADO o cancelar, o los viejos y los nuevos al modificar).
 
 Las dos secuencias comparten solo los productos, y siempre al final y en el mismo orden.
 """
@@ -23,13 +24,13 @@ from django.db import connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from apps.catalogo.models import Precio, Producto
-from apps.clientes.models import Cliente
+from apps.catalogo.models import ListaPrecios, Precio, Producto
+from apps.clientes.models import Cliente, Zona
 from apps.usuarios.models import Rol
 from core.exceptions import AccesoDenegadoError, ConflictoError, ReglaDeNegocioError
 from core.formato import formatear_pesos
 
-from .fechas import calcular_fecha_entrega, corte_de, llega_al_corte
+from .fechas import ZONA_HORARIA, calcular_fecha_entrega, corte_de, llega_al_corte
 from .models import (
     CANTIDAD_MAXIMA,
     CANTIDAD_MINIMA,
@@ -40,6 +41,7 @@ from .models import (
     EstadoPedido,
     HistorialEstado,
     ItemPedido,
+    ModificacionPedido,
     Pedido,
 )
 
@@ -110,11 +112,25 @@ def puede_modificarse(pedido: Pedido, momento: datetime) -> bool:
     """RN-03: un pedido se puede modificar o cancelar solo si está CONFIRMADO y todavía no
     pasó el corte de su fecha de entrega (el instante exacto del corte ya no llega).
 
-    Usa la zona copiada en el pedido, no la actual del cliente. No toca la base.
+    Usa la zona copiada en el pedido, no la actual del cliente. No toca la base. Es la
+    misma condición que aplican modificar_pedido y cancelar_pedido (para la cancelación
+    libre; después del corte rige RN-11, ver puede_cancelarse).
     """
-    return pedido.estado == EstadoPedido.CONFIRMADO and llega_al_corte(
-        momento, pedido.fecha_entrega, pedido.zona
-    )
+    return _por_que_no_se_modifica(pedido, momento, "modificar") is None
+
+
+def _por_que_no_se_modifica(pedido: Pedido, momento: datetime, accion: str) -> str | None:
+    """RN-03: el motivo por el que `pedido` ya no se puede `accion` (modificar o cancelar)
+    libremente, o None si todavía se puede."""
+    if pedido.estado != EstadoPedido.CONFIRMADO:
+        return (
+            f"El pedido {pedido.numero} está {_nombre_estado(pedido.estado)}: solo se puede "
+            f"{accion} mientras está «Confirmado»."
+        )
+    if not llega_al_corte(momento, pedido.fecha_entrega, pedido.zona):
+        corte = _describir_corte(corte_de(pedido.fecha_entrega, pedido.zona))
+        return f"Ya pasó el corte del pedido {pedido.numero} ({corte}): ya no se puede {accion}."
+    return None
 
 
 # --- crear pedido (HU-09) ---------------------------------------------------------------
@@ -154,11 +170,7 @@ def crear_pedido(
     _validar_cliente_habilitado(cliente)
 
     productos = _bloquear_productos({item["producto"] for item in items})
-    precios = dict(
-        Precio.objects.filter(lista=cliente.lista_precios, producto_id__in=productos).values_list(
-            "producto_id", "precio"
-        )
-    )
+    precios = _precios_vigentes(cliente.lista_precios, set(productos))
     _validar_productos(items, productos, precios)
     _validar_cantidades(items, productos)
 
@@ -175,8 +187,8 @@ def crear_pedido(
         )
         for item in items
     ]
-    total = sum((renglon.subtotal for renglon in renglones), Decimal("0.00"))
-    _validar_minimo(cliente, total)
+    total = _total(renglones)
+    _validar_minimo(cliente.zona, total)
 
     pedido = Pedido.objects.create(
         numero=siguiente_numero_pedido(),
@@ -231,6 +243,19 @@ def _bloquear_productos(ids: set[int]) -> dict[int, Producto]:
         .order_by("pk")
     )
     return {producto.pk: producto for producto in productos}
+
+
+def _precios_vigentes(lista: ListaPrecios, ids: set[int]) -> dict[int, Decimal]:
+    """RN-05: el precio de cada producto en la lista del cliente (los que no tienen precio
+    no aparecen)."""
+    return dict(
+        Precio.objects.filter(lista=lista, producto_id__in=ids).values_list("producto_id", "precio")
+    )
+
+
+def _total(renglones: Sequence[ItemPedido]) -> Decimal:
+    """RN-08: el total es la suma de los subtotales."""
+    return sum((renglon.subtotal for renglon in renglones), Decimal("0.00"))
 
 
 def _validar_productos(
@@ -303,15 +328,22 @@ def _validar_sin_otro_pedido(cliente: Cliente, fecha_entrega: date) -> None:
         )
 
 
-def _validar_stock(items: Sequence[Mapping], productos: dict[int, Producto]) -> None:
+def _validar_stock(
+    items: Sequence[Mapping],
+    productos: dict[int, Producto],
+    reservado: Mapping[int, int] | None = None,
+) -> None:
     """RN-06: no se puede pedir más que el stock disponible.
 
+    `reservado` es lo que el pedido ya tiene reservado de cada producto (al modificar):
+    se puede llegar hasta el stock más eso, así solo se exige stock para la diferencia.
     El mensaje dice cuánto se puede pedir como máximo (y no "cuánto queda"): es lo que
     el cliente necesita para corregir, y el catálogo no le muestra cantidades.
     """
+    reservado = reservado or {}
     for item in items:
         producto = productos[item["producto"]]
-        disponible = producto.stock_disponible
+        disponible = producto.stock_disponible + reservado.get(producto.pk, 0)
         if item["cantidad"] <= disponible:
             continue
         if disponible == 0:
@@ -322,29 +354,39 @@ def _validar_stock(items: Sequence[Mapping], productos: dict[int, Producto]) -> 
         raise ReglaDeNegocioError("RN-06", detalle, item=item["producto"])
 
 
-def _validar_minimo(cliente: Cliente, total: Decimal) -> None:
-    """RN-01: el total tiene que ser mayor o igual al mínimo de la zona del cliente."""
-    minimo = cliente.zona.monto_minimo
+def _validar_minimo(zona: Zona, total: Decimal) -> None:
+    """RN-01: el total tiene que ser mayor o igual al mínimo de la zona (la del cliente al
+    crear; la copiada en el pedido al modificar)."""
+    minimo = zona.monto_minimo
     if total < minimo:
         raise ReglaDeNegocioError(
             "RN-01",
-            f"El pedido mínimo de {cliente.zona.nombre} es {formatear_pesos(minimo)}. "
+            f"El pedido mínimo de {zona.nombre} es {formatear_pesos(minimo)}. "
             f"Faltan {formatear_pesos(minimo - total)}.",
         )
 
 
 def _reservar_stock(items: Sequence[Mapping], productos: dict[int, Producto]) -> None:
     """RN-06: descuenta lo pedido. Las filas ya están bloqueadas desde la validación."""
-    for item in items:
-        productos[item["producto"]].stock_disponible -= item["cantidad"]
-    Producto.objects.bulk_update(
-        [productos[item["producto"]] for item in items], ["stock_disponible"]
-    )
+    _ajustar_stock(productos, {item["producto"]: item["cantidad"] for item in items})
+
+
+def _ajustar_stock(productos: dict[int, Producto], diferencias: Mapping[int, int]) -> None:
+    """RN-06: reserva (diferencia positiva) o devuelve (negativa) stock de cada producto.
+    Los productos tienen que estar bloqueados."""
+    cambiados = []
+    for producto_id, diferencia in diferencias.items():
+        if diferencia:
+            productos[producto_id].stock_disponible -= diferencia
+            cambiados.append(productos[producto_id])
+    Producto.objects.bulk_update(cambiados, ["stock_disponible"])
 
 
 # --- cambio de estado (HU-13) ----------------------------------------------------------
 
 ROLES_QUE_CAMBIAN_ESTADO = (Rol.ADMIN, Rol.OPERADOR)
+# RN-06: al cancelar o marcar NO_ENTREGADO se devuelve el stock reservado.
+ESTADOS_QUE_DEVUELVEN_STOCK = (EstadoPedido.NO_ENTREGADO, EstadoPedido.CANCELADO)
 
 
 @transaction.atomic
@@ -359,7 +401,8 @@ def cambiar_estado(
     """RN-10: pasa `pedido` a `nuevo_estado` y lo registra en el historial.
 
     - Solo ADMIN y OPERADOR (si no, 403 RN-10).
-    - Las cancelaciones todavía no van por acá (400 RN-10); llegan con RN-03 y RN-11.
+    - Las cancelaciones no van por acá (400 RN-10): se hacen con cancelar_pedido, que
+      aplica las reglas del corte (RN-03 y RN-11) y el motivo.
     - La transición tiene que estar en `TRANSICIONES`, la misma tabla de la que sale el
       CHECK del historial en la base. Si no, 409 RN-10 con `estado_actual` y `permitidos`.
       Quedarse en el mismo estado no es una transición: también es 409.
@@ -371,15 +414,7 @@ def cambiar_estado(
     _validar_quien_cambia(usuario)
     _validar_destino(nuevo_estado)
     (pedido,) = _bloquear_pedidos([pedido.pk])
-    if _no_pueden_cambiar([pedido], nuevo_estado):
-        raise ConflictoError(
-            "RN-10",
-            _detalle_transicion_invalida(pedido, nuevo_estado),
-            extra={
-                "estado_actual": pedido.estado,
-                "permitidos": _permitidos(pedido.estado),
-            },
-        )
+    _validar_transicion(pedido, nuevo_estado)
     _aplicar_cambio([pedido], nuevo_estado, usuario, (motivo or "").strip(), momento)
     return pedido
 
@@ -430,12 +465,14 @@ def _validar_quien_cambia(usuario) -> None:
 
 
 def _validar_destino(nuevo_estado: str) -> None:
-    """Las cancelaciones (RN-03 y RN-11) todavía no se hacen con el cambio de estado."""
+    """Las cancelaciones (RN-03 y RN-11) no se hacen con el cambio de estado: tienen un solo
+    camino, cancelar_pedido, con sus reglas de corte, rol y motivo."""
     if nuevo_estado == EstadoPedido.CANCELADO:
         raise ReglaDeNegocioError(
             "RN-10",
-            "Cancelar un pedido todavía no está disponible. Por ahora el cambio de estado "
-            "solo pasa pedidos a En preparación, Despachado, Entregado o No entregado.",
+            "Los pedidos se cancelan con «Cancelar pedido», que pide el motivo cuando hace "
+            "falta. El cambio de estado solo pasa pedidos a En preparación, Despachado, "
+            "Entregado o No entregado.",
         )
 
 
@@ -450,6 +487,20 @@ def _bloquear_pedidos(ids_pedidos: Sequence[int]) -> list[Pedido]:
 def _permitidos(estado: str) -> list[str]:
     """Los estados a los que puede pasar `estado`, según TRANSICIONES (la tabla del CHECK)."""
     return [str(siguiente) for siguiente in TRANSICIONES[EstadoPedido(estado)]]
+
+
+def _validar_transicion(pedido: Pedido, nuevo_estado: str) -> None:
+    """RN-10: 409 con `estado_actual` y `permitidos` si `estado → nuevo_estado` no está en
+    TRANSICIONES (la tabla del CHECK de la base)."""
+    if _no_pueden_cambiar([pedido], nuevo_estado):
+        raise ConflictoError(
+            "RN-10",
+            _detalle_transicion_invalida(pedido, nuevo_estado),
+            extra={
+                "estado_actual": pedido.estado,
+                "permitidos": _permitidos(pedido.estado),
+            },
+        )
 
 
 def _no_pueden_cambiar(pedidos: Sequence[Pedido], nuevo_estado: str) -> list[Pedido]:
@@ -507,7 +558,7 @@ def _aplicar_cambio(
     """Guarda el nuevo estado y una fila de historial por pedido. Los pedidos ya están
     bloqueados y validados."""
     momento = momento or timezone.now()
-    if nuevo_estado == EstadoPedido.NO_ENTREGADO:
+    if nuevo_estado in ESTADOS_QUE_DEVUELVEN_STOCK:
         _devolver_stock(pedidos)
     historial = []
     for pedido in pedidos:
@@ -537,9 +588,191 @@ def _devolver_stock(pedidos: Sequence[Pedido]) -> None:
         .values_list("producto_id", "total")
     )
     productos = _bloquear_productos(set(cantidades))
-    for producto_id, cantidad in cantidades.items():
-        productos[producto_id].stock_disponible += cantidad
-    Producto.objects.bulk_update(productos.values(), ["stock_disponible"])
+    _ajustar_stock(productos, {pid: -cantidad for pid, cantidad in cantidades.items()})
+
+
+# --- modificar y cancelar (HU-12 y HU-14) ----------------------------------------------
+
+
+@transaction.atomic
+def modificar_pedido(
+    pedido: Pedido,
+    items: Sequence[Mapping],
+    usuario,
+    momento: datetime | None = None,
+) -> Pedido:
+    """Reemplaza los ítems de `pedido` por `items` (cada uno {"producto": id, "cantidad": n}).
+
+    Aplica las reglas en este orden y se detiene en la primera que falla:
+    RN-03 (el CLIENTE solo los suyos; CONFIRMADO y antes del corte, para los tres roles) ·
+    RN-09 (comercio y lista activos) · RN-09 y RN-05 (productos nuevos o con otra cantidad:
+    activos y con precio en la lista) · RN-07 (cantidades e ítems) · RN-06 (stock para la
+    diferencia) · RN-08 (total) · RN-01 (mínimo de la zona del pedido).
+
+    Un ítem sin cambios (mismo producto y cantidad) conserva su precio, aunque el producto
+    se haya desactivado o la lista haya cambiado (RN-05 y RN-09); los nuevos o con otra
+    cantidad toman el precio vigente. El stock se ajusta solo por la diferencia (RN-06).
+    La fecha de entrega y el número no cambian. Si nada cambió, no guarda nada; si no,
+    deja una fila en ModificacionPedido con quién, cuándo y qué cambió.
+
+    Bloquea el pedido y después los productos viejos y nuevos en orden de id (ver "Orden
+    de los bloqueos"): una cancelación o un cambio de estado simultáneo espera.
+    """
+    momento = momento or timezone.now()
+    (pedido,) = _bloquear_pedidos([pedido.pk])
+    _validar_dueno(pedido, usuario, "modificar")
+    if motivo := _por_que_no_se_modifica(pedido, momento, "modificar"):
+        raise ConflictoError("RN-03", motivo)
+    cliente = Cliente.objects.select_related("zona", "lista_precios").get(pk=pedido.cliente_id)
+    _validar_cliente_habilitado(cliente)
+
+    actuales = {item.producto_id: item for item in pedido.items.all()}
+    productos = _bloquear_productos(set(actuales) | {item["producto"] for item in items})
+    cambiados = [item for item in items if _cambia(item, actuales)]
+    precios = _precios_vigentes(cliente.lista_precios, {item["producto"] for item in cambiados})
+    _validar_productos(cambiados, productos, precios)
+    _validar_cantidades(items, productos)
+    reservado = {producto_id: item.cantidad for producto_id, item in actuales.items()}
+    _validar_stock(items, productos, reservado)
+
+    nuevas = {item["producto"]: item["cantidad"] for item in items}
+    diferencias = {
+        producto_id: nuevas.get(producto_id, 0) - reservado.get(producto_id, 0)
+        for producto_id in sorted(set(nuevas) | set(reservado))
+    }
+    if not any(diferencias.values()):
+        return pedido
+
+    renglones = [
+        ItemPedido(
+            pedido=pedido,
+            producto=productos[item["producto"]],
+            cantidad=item["cantidad"],
+            precio_unitario=precios[item["producto"]],
+            subtotal=item["cantidad"] * precios[item["producto"]],
+        )
+        for item in cambiados
+    ]
+    sin_cambios = [actuales[item["producto"]] for item in items if item not in cambiados]
+    total = _total([*sin_cambios, *renglones])
+    _validar_minimo(pedido.zona, total)
+
+    ItemPedido.objects.filter(pedido=pedido).exclude(
+        producto_id__in=[item.producto_id for item in sin_cambios]
+    ).delete()
+    ItemPedido.objects.bulk_create(renglones)
+    _ajustar_stock(productos, diferencias)
+    total_anterior = pedido.total
+    pedido.total = total
+    pedido.save(update_fields=["total", "actualizado_en"])
+    ModificacionPedido.objects.create(
+        pedido=pedido,
+        usuario=usuario,
+        fecha=momento,
+        total_anterior=total_anterior,
+        total_nuevo=total,
+        cambios=[
+            {
+                "producto": producto_id,
+                "nombre": productos[producto_id].nombre,
+                "antes": reservado.get(producto_id, 0),
+                "despues": nuevas.get(producto_id, 0),
+            }
+            for producto_id, diferencia in diferencias.items()
+            if diferencia
+        ],
+    )
+    return pedido
+
+
+def _cambia(item: Mapping, actuales: Mapping[int, ItemPedido]) -> bool:
+    """Si el ítem es nuevo o cambia la cantidad (en ese caso toma el precio vigente)."""
+    actual = actuales.get(item["producto"])
+    # type() y no ==: True == 1 en Python, y True no es una cantidad (lo rechaza RN-07).
+    return (
+        actual is None or type(item["cantidad"]) is not int or actual.cantidad != item["cantidad"]
+    )
+
+
+@transaction.atomic
+def cancelar_pedido(
+    pedido: Pedido,
+    usuario,
+    momento: datetime | None = None,
+    motivo: str | None = None,
+) -> Pedido:
+    """Cancela `pedido`, devuelve su stock (RN-06) y lo registra en el historial con el
+    motivo.
+
+    - La transición a CANCELADO tiene que estar en TRANSICIONES (RN-10): un pedido
+      DESPACHADO, ENTREGADO, NO_ENTREGADO o ya cancelado responde 409.
+    - CONFIRMADO y antes del corte (RN-03): el CLIENTE (solo los suyos), ADMIN u
+      OPERADOR; el motivo es opcional.
+    - Después del corte, o EN_PREPARACION aunque falte para el corte (RN-11, como en el
+      diagrama): solo ADMIN y con motivo. El CLIENTE recibe 409 RN-03 (el pedido quedó
+      bloqueado para él), el OPERADOR 403 RN-11 y, sin motivo, 400 RN-11.
+
+    Usa el mismo camino que cambiar_estado (bloqueo, validación de la transición,
+    historial y devolución del stock); acá se suman solo las reglas de corte, rol y motivo.
+    """
+    momento = momento or timezone.now()
+    motivo = (motivo or "").strip()
+    (pedido,) = _bloquear_pedidos([pedido.pk])
+    _validar_dueno(pedido, usuario, "cancelar")
+    _validar_transicion(pedido, EstadoPedido.CANCELADO)
+    if _por_que_no_se_modifica(pedido, momento, "cancelar"):
+        _validar_cancelacion_administrativa(pedido, usuario, momento, motivo)
+    _aplicar_cambio([pedido], EstadoPedido.CANCELADO, usuario, motivo, momento)
+    return pedido
+
+
+def puede_cancelarse(pedido: Pedido, usuario, momento: datetime) -> bool:
+    """Si `usuario` puede cancelar `pedido` en `momento` (para el detalle del pedido). Es la
+    misma decisión que toma cancelar_pedido, salvo el motivo, que el usuario escribe al
+    cancelar. No toca la base."""
+    if EstadoPedido.CANCELADO not in _permitidos(pedido.estado):
+        return False
+    if _por_que_no_se_modifica(pedido, momento, "cancelar") is None:
+        return True
+    return usuario.rol == Rol.ADMIN
+
+
+def _validar_dueno(pedido: Pedido, usuario, accion: str) -> None:
+    """RN-03: el CLIENTE solo toca los pedidos de su comercio. La vista ya responde 404 a
+    un pedido ajeno (RN-12); esto es el respaldo del servicio."""
+    if usuario.rol == Rol.CLIENTE and pedido.cliente_id != usuario.cliente_id:
+        raise AccesoDenegadoError("RN-03", f"Solo podés {accion} los pedidos de tu comercio.")
+
+
+def _validar_cancelacion_administrativa(
+    pedido: Pedido, usuario, momento: datetime, motivo: str
+) -> None:
+    """RN-11: pasado el corte, o con el pedido en preparación, solo cancela el ADMIN y con
+    motivo."""
+    if usuario.rol == Rol.CLIENTE:
+        raise ConflictoError(
+            "RN-03",
+            f"{_por_que_no_se_modifica(pedido, momento, 'cancelar')} "
+            "Si necesitás cancelarlo, comunicate con la distribuidora.",
+        )
+    if usuario.rol != Rol.ADMIN:
+        raise AccesoDenegadoError(
+            "RN-11",
+            "Pasado el corte, o con el pedido en preparación, solo un administrador puede "
+            "cancelarlo.",
+        )
+    if not motivo:
+        raise ReglaDeNegocioError(
+            "RN-11",
+            "Escribí el motivo de la cancelación: es obligatorio pasado el corte o con el "
+            "pedido en preparación.",
+        )
+
+
+def _describir_corte(corte: datetime) -> str:
+    """Ejemplo: "lunes 7/12 a las 18:00"."""
+    local = corte.astimezone(ZONA_HORARIA)
+    return f"{_describir_fecha(local.date())} a las {local:%H:%M}"
 
 
 def _describir_fecha(fecha: date) -> str:

@@ -20,7 +20,12 @@ from apps.pedidos.models import EstadoPedido
 from apps.usuarios.models import Rol
 from apps.usuarios.tests.factories import UsuarioFactory
 
-from .factories import HistorialEstadoFactory, ItemPedidoFactory, PedidoFactory
+from .factories import (
+    HistorialEstadoFactory,
+    ItemPedidoFactory,
+    ModificacionPedidoFactory,
+    PedidoFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -466,7 +471,9 @@ def test_el_listado_hace_2_consultas_sin_importar_cuantos_pedidos_haya(rol, rosa
     assert con_pocos == con_muchos == 2
 
 
-def test_el_detalle_hace_3_consultas_sin_importar_cuantos_items_e_historial_tenga(api_rosa, rosa):
+def test_el_detalle_hace_4_consultas_sin_importar_cuantos_items_historial_y_cambios_tenga(
+    api_rosa, rosa
+):
     chico = PedidoFactory(cliente=rosa)
     ItemPedidoFactory(pedido=chico)
     HistorialEstadoFactory(pedido=chico)
@@ -480,6 +487,9 @@ def test_el_detalle_hace_3_consultas_sin_importar_cuantos_items_e_historial_teng
         usuario=UsuarioFactory(rol=Rol.OPERADOR),
     )
 
-    # Pedido con cliente y zona · ítems con producto · historial con usuario.
-    assert contar_consultas(api_rosa, detalle(chico)) == 3
-    assert contar_consultas(api_rosa, detalle(grande)) == 3
+    ModificacionPedidoFactory.create_batch(3, pedido=grande)
+
+    # Pedido con cliente y zona · ítems con producto · historial con usuario ·
+    # modificaciones con usuario.
+    assert contar_consultas(api_rosa, detalle(chico)) == 4
+    assert contar_consultas(api_rosa, detalle(grande)) == 4
