@@ -9,7 +9,8 @@ Uso, desde backend/ y con la base de tests disponible (Postgres en el puerto 543
 
     .venv/bin/python scripts/mutaciones.py              # todos los grupos
     .venv/bin/python scripts/mutaciones.py servicios    # crear_pedido (~15 minutos)
-    .venv/bin/python scripts/mutaciones.py estados      # cambio de estado (~10 minutos)
+    .venv/bin/python scripts/mutaciones.py estados      # cambio de estado (~8 minutos)
+    .venv/bin/python scripts/mutaciones.py modificacion # modificar y cancelar (~12 minutos)
     .venv/bin/python scripts/mutaciones.py fechas       # fecha de entrega (~10 segundos)
 
 Imprime una tabla en Markdown (la de docs/pruebas.md) y termina con código 1 si alguna
@@ -67,8 +68,9 @@ SERVICIOS = Grupo(
         ),
         Mutacion(
             "RN-02: fecha de entrega = día del pedido",
-            "fecha_entrega = calcular_fecha_entrega(cliente.zona, momento)",
-            "fecha_entrega = momento.date()",
+            "fecha_entrega = calcular_fecha_entrega(cliente.zona, momento)\n"
+            "    _validar_sin_otro_pedido",
+            "fecha_entrega = momento.date()\n    _validar_sin_otro_pedido",
         ),
         Mutacion(
             "RN-04: cuenta también los pedidos cancelados",
@@ -82,8 +84,8 @@ SERVICIOS = Grupo(
         ),
         Mutacion(
             "RN-05: toma el precio de cualquier lista",
-            "lista=cliente.lista_precios, producto_id__in=productos",
-            "producto_id__in=productos",
+            "Precio.objects.filter(lista=lista, producto_id__in=ids)",
+            "Precio.objects.filter(producto_id__in=ids)",
         ),
         Mutacion(
             "RN-06: `<=` cambiado por `<` en el stock",
@@ -127,8 +129,8 @@ SERVICIOS = Grupo(
         ),
         Mutacion(
             "RN-08: el total arranca en $1 en vez de $0",
-            'Decimal("0.00"))\n    _validar_minimo',
-            'Decimal("1.00"))\n    _validar_minimo',
+            'renglones), Decimal("0.00"))',
+            'renglones), Decimal("1.00"))',
         ),
         Mutacion(
             "RN-09: sin chequeo de categoría inactiva",
@@ -166,7 +168,7 @@ ESTADOS = Grupo(
         ),
         Mutacion(
             "Bloquea los pedidos sin orden de id",
-            '.filter(pk__in=ids_pedidos)\n        .order_by("pk")',
+            '.filter(pk__in=ids_pedidos).order_by("pk")',
             ".filter(pk__in=ids_pedidos)",
         ),
         Mutacion(
@@ -221,13 +223,132 @@ ESTADOS = Grupo(
         ),
         Mutacion(
             "RN-06: devuelve el stock con cualquier cambio",
-            "if nuevo_estado == EstadoPedido.NO_ENTREGADO:",
+            "if nuevo_estado in ESTADOS_QUE_DEVUELVEN_STOCK:",
             "if True:",
         ),
         Mutacion(
             "RN-06: devuelve el stock de todos los pedidos",
             "ItemPedido.objects.filter(pedido__in=pedidos)",
             "ItemPedido.objects.all()",
+        ),
+    ],
+)
+
+MODIFICACION = Grupo(
+    archivo="apps/pedidos/services.py",
+    tests="apps/pedidos/tests/test_modificar_cancelar.py",
+    mutaciones=[
+        Mutacion(
+            "RN-03: se modifica y cancela libremente después del corte",
+            "if not llega_al_corte(momento, pedido.fecha_entrega, pedido.zona):",
+            "if False:",
+        ),
+        Mutacion(
+            "RN-03: se modifica un pedido que no está CONFIRMADO",
+            "    if pedido.estado != EstadoPedido.CONFIRMADO:\n        return (",
+            "    if False:\n        return (",
+        ),
+        Mutacion(
+            "RN-03: el cliente toca pedidos ajenos",
+            "if usuario.rol == Rol.CLIENTE and pedido.cliente_id != usuario.cliente_id:",
+            "if False:",
+        ),
+        Mutacion(
+            "Modificar sin bloquear el pedido",
+            "    (pedido,) = _bloquear_pedidos([pedido.pk])\n"
+            '    _validar_dueno(pedido, usuario, "modificar")',
+            '    _validar_dueno(pedido, usuario, "modificar")',
+        ),
+        Mutacion(
+            "Cancelar sin bloquear el pedido",
+            "    (pedido,) = _bloquear_pedidos([pedido.pk])\n"
+            '    _validar_dueno(pedido, usuario, "cancelar")',
+            '    _validar_dueno(pedido, usuario, "cancelar")',
+        ),
+        Mutacion(
+            "RN-09: no valida el comercio al modificar",
+            "get(pk=pedido.cliente_id)\n    _validar_cliente_habilitado(cliente)\n",
+            "get(pk=pedido.cliente_id)\n",
+        ),
+        Mutacion(
+            "RN-05: los ítems sin cambios toman el precio vigente",
+            "cambiados = [item for item in items if _cambia(item, actuales)]",
+            "cambiados = list(items)",
+        ),
+        Mutacion(
+            "RN-05 y RN-09: cambiar la cantidad cuenta como sin cambios",
+            ' or actual.cantidad != item["cantidad"]',
+            "",
+        ),
+        Mutacion(
+            "RN-06: exige stock para la cantidad total, no la diferencia",
+            "_validar_stock(items, productos, reservado)",
+            "_validar_stock(items, productos)",
+        ),
+        Mutacion(
+            "RN-06: no ajusta el stock al modificar",
+            "    _ajustar_stock(productos, diferencias)\n",
+            "",
+        ),
+        Mutacion(
+            "RN-06: no bloquea los productos que se sacan",
+            '_bloquear_productos(set(actuales) | {item["producto"] for item in items})',
+            '_bloquear_productos({item["producto"] for item in items})',
+        ),
+        Mutacion(
+            "RN-01: no exige el mínimo al modificar",
+            "    _validar_minimo(pedido.zona, total)\n",
+            "",
+        ),
+        Mutacion(
+            "RN-01: usa la zona actual del cliente y no la del pedido",
+            "_validar_minimo(pedido.zona, total)",
+            "_validar_minimo(cliente.zona, total)",
+        ),
+        Mutacion(
+            "No registra la modificación",
+            "    ModificacionPedido.objects.create(",
+            "    dict(",
+        ),
+        Mutacion(
+            "Registra una modificación aunque nada cambie",
+            "if not any(diferencias.values()):\n        return pedido",
+            "if False:\n        return pedido",
+        ),
+        Mutacion(
+            "RN-10: cancelar no valida la transición",
+            "    _validar_transicion(pedido, EstadoPedido.CANCELADO)\n",
+            "",
+        ),
+        Mutacion(
+            "RN-06: cancelar no devuelve el stock",
+            "(EstadoPedido.NO_ENTREGADO, EstadoPedido.CANCELADO)",
+            "(EstadoPedido.NO_ENTREGADO,)",
+        ),
+        Mutacion(
+            "RN-11: cualquiera cancela después del corte",
+            'if _por_que_no_se_modifica(pedido, momento, "cancelar"):\n',
+            "if False:\n",
+        ),
+        Mutacion(
+            "RN-11: el operador cancela después del corte",
+            "if usuario.rol != Rol.ADMIN:",
+            "if usuario.rol not in ROLES_QUE_CAMBIAN_ESTADO:",
+        ),
+        Mutacion(
+            "RN-11: el motivo no es obligatorio",
+            "    if not motivo:\n",
+            "    if False:\n",
+        ),
+        Mutacion(
+            "puede_cancelar: el operador también después del corte",
+            "return usuario.rol == Rol.ADMIN",
+            "return usuario.rol != Rol.CLIENTE",
+        ),
+        Mutacion(
+            "puede_cancelar: no mira TRANSICIONES",
+            "if EstadoPedido.CANCELADO not in _permitidos(pedido.estado):\n        return False",
+            "if False:\n        return False",
         ),
     ],
 )
@@ -296,7 +417,12 @@ FECHAS = Grupo(
     ],
 )
 
-GRUPOS = {"servicios": SERVICIOS, "estados": ESTADOS, "fechas": FECHAS}
+GRUPOS = {
+    "servicios": SERVICIOS,
+    "estados": ESTADOS,
+    "modificacion": MODIFICACION,
+    "fechas": FECHAS,
+}
 
 
 def correr_tests(tests: str) -> tuple[int, str]:
