@@ -1,6 +1,6 @@
 # Estrategia de pruebas
 
-Cómo se prueban las reglas de negocio de pedidos (HU-09): qué casos se eligieron y por qué, cómo se prueba la concurrencia y cómo se comprobó que los tests detectan errores (pruebas de mutación). Cubre `apps/pedidos/fechas.py` (RN-02) y `apps/pedidos/services.py` (`crear_pedido`).
+Cómo se prueban las reglas de negocio de pedidos (HU-09): qué casos se eligieron y por qué, cómo se prueba la concurrencia y cómo se comprobó que los tests detectan errores (pruebas de mutación). Cubre `apps/pedidos/fechas.py` (RN-02) y `apps/pedidos/services.py` (`crear_pedido` y el cambio de estado de HU-13).
 
 ## Cómo se corren
 
@@ -19,11 +19,12 @@ Los tests usan PostgreSQL (puerto 5433 en desarrollo): los bloqueos `select_for_
 | --- | --- | --- |
 | `tests/test_fechas.py` | Fecha de entrega y corte (RN-02). Funciones puras, sin base | 59 |
 | `tests/test_crear_pedido.py` | El servicio `crear_pedido`: una sección por regla, orden de las reglas, atomicidad y concurrencia | 65 |
+| `tests/test_cambiar_estado.py` | `cambiar_estado` y `cambiar_estado_masivo` (RN-10 y devolución de stock de RN-06): cada transición válida e inválida, permisos, masivo todo o nada, concurrencia y los endpoints `/estado/` y `/estado-masivo/` | 77 |
 | `tests/test_api.py` | `POST /api/v1/pedidos/`: formato de la respuesta, status, código e ítem de cada error, permisos | 22 |
 | `tests/test_models.py` | Restricciones de la base (respaldo de RN-04, RN-07, RN-08, RN-10 y RN-14) | 50 |
 | `tests/test_services.py` | Numeración correlativa (RN-14), incluida la concurrencia | 5 |
 | `tests/test_admin.py` | El admin de Django es de solo lectura | 6 |
-| `core/tests/test_matriz_permisos.py` | Cada endpoint × cada rol (incluida la fila "crear pedido") | — |
+| `core/tests/test_matriz_permisos.py` | Cada endpoint × cada rol (incluidas las filas "crear pedido" y "avanzar estado") | — |
 
 Los tests de reglas se nombran `test_rnXX_...` para encontrarlos por código. Las restricciones de la base se prueban con `.create()` sin `full_clean()`, así lo que se rechaza lo rechaza la base misma y no la validación de Django.
 
@@ -92,10 +93,15 @@ Al principio se usaba una demora fija de 0,3 segundos en ese punto. En una corri
 | `test_rn06_muchos_pedidos_simultaneos_nunca_dejan_el_stock_negativo` | Quedan 5 bultos; cuatro comercios piden 2 a la vez | Confirman dos y los otros dos reciben RN-06; queda 1; los números son A-1001 y A-1002 |
 | `test_rn04_dos_pedidos_simultaneos_del_mismo_cliente_y_fecha` | El mismo comercio confirma dos pedidos a la vez, con productos distintos | Uno confirma y el otro recibe 409 RN-04; hay un solo pedido |
 | `test_rn14_no_hay_duplicados_con_creaciones_concurrentes` | 8 transacciones piden número a la vez | Los números son A-1001 … A-1008, sin repetidos ni huecos |
+| `test_rn10_dos_operadores_cambian_el_mismo_pedido_a_la_vez` | Dos operadores pasan el mismo pedido a En preparación a la vez | Uno lo cambia; el otro recibe 409 RN-10 «ya está En preparación»; queda un solo cambio en el historial |
+| `test_rn06_entregado_y_no_entregado_a_la_vez_devuelven_el_stock_a_lo_sumo_una_vez` | Un pedido despachado se marca Entregado y No entregado a la vez | Gana uno; el stock se devuelve solo si ganó No entregado |
+| `test_masivos_simultaneos_con_los_mismos_pedidos_en_orden_inverso` | Dos cambios masivos con los mismos pedidos en orden inverso | Uno cambia los dos; el otro recibe 409 con los dos pedidos y no hay deadlock |
+
+En el cambio de estado la barrera va en la validación de la transición (`_no_pueden_cambiar`), que pasa después de bloquear y leer el estado y antes de guardarlo.
 
 En el test de RN-04 los dos pedidos usan productos distintos a propósito. Con el mismo producto, el bloqueo de ese producto ya los pone en fila y el test no detectaba la falta del bloqueo del cliente (lo mostró la primera corrida de mutaciones).
 
-**Orden de los bloqueos.** Toda operación que bloquea filas lo hace en el mismo orden: cliente → productos por id ascendente → contador de números. Con un orden fijo, dos transacciones nunca se esperan en cruz y no hay deadlocks.
+**Orden de los bloqueos.** Toda operación que bloquea filas lo hace en un orden fijo: `crear_pedido` bloquea cliente → productos por id ascendente → contador de números, y el cambio de estado bloquea pedidos por id ascendente → productos por id ascendente (solo al marcar No entregado). Con un orden fijo, dos transacciones nunca se esperan en cruz y no hay deadlocks. `test_masivo_bloquea_los_pedidos_en_orden_de_id` verifica que la consulta que bloquea los pedidos los ordena por id.
 
 ## Pruebas de mutación
 
@@ -107,8 +113,9 @@ El script `backend/scripts/mutaciones.py` aplica cada mutación reemplazando un 
 
 ```bash
 cd backend
-.venv/bin/python scripts/mutaciones.py              # los dos grupos
+.venv/bin/python scripts/mutaciones.py              # todos los grupos
 .venv/bin/python scripts/mutaciones.py servicios    # crear_pedido: unos 15 minutos
+.venv/bin/python scripts/mutaciones.py estados      # cambio de estado: unos 8 minutos
 .venv/bin/python scripts/mutaciones.py fechas       # fecha de entrega: unos 10 segundos
 ```
 
@@ -146,6 +153,27 @@ cd backend
 
 Las 20 mutaciones hacen fallar al menos un test. En la primera corrida, "sin bloqueo del cliente" no hacía fallar ninguno (ver la sección de concurrencia); se corrigió el test y ahora falla.
 
+### Cambio de estado (`services.py`), contra los 77 tests de `test_cambiar_estado.py`
+
+| Mutación | Tests que fallan |
+| --- | --- |
+| Sin `select_for_update` en los pedidos | 4 |
+| Bloquea los pedidos sin orden de id | 3 |
+| RN-10: acepta cualquier transición | 37 |
+| RN-10: acepta quedarse en el mismo estado | 9 |
+| RN-10: el individual no valida la transición | 32 |
+| RN-10: un cliente puede cambiar el estado | 2 |
+| RN-10: no guarda el historial | 13 |
+| RN-10: el historial no guarda el motivo | 5 |
+| RN-10: el masivo cambia los que puede (parcial) | 4 |
+| RN-10: el masivo informa solo el primer pedido que falla | 2 |
+| Acepta cancelaciones | 8 |
+| RN-06: NO_ENTREGADO no devuelve el stock | 5 |
+| RN-06: devuelve el stock con cualquier cambio | 3 |
+| RN-06: devuelve el stock de todos los pedidos | 1 |
+
+Las 14 mutaciones hacen fallar al menos un test. En la primera corrida, "NO_ENTREGADO no devuelve el stock" borraba la línea y dejaba el `if` vacío: fallaba por un error de sintaxis y no por los tests. Ahora la reemplaza por `pass`.
+
 ### `fechas.py`, contra los 59 tests de `test_fechas.py`
 
 | Mutación | Tests que fallan |
@@ -172,6 +200,6 @@ La última mutación es **equivalente**: no cambia el comportamiento, así que n
 | Ausencia de deadlocks | No se puede reproducir de forma confiable en un test. Se previene con el orden fijo de los bloqueos, documentado en `services.py`. |
 | Concurrencia demostrada formalmente | Los tests prueban escenarios concretos (2 y 4 transacciones). La barrera asegura que la carrera ocurra en esos escenarios, pero no demuestra que no haya otras intercalaciones problemáticas. |
 | Feriados | Fuera del MVP: un día de reparto que cae en feriado se trata como cualquier otro. |
-| Modificar y cancelar pedidos (RN-03, RN-11), devolver stock al cancelar o al marcar NO_ENTREGADO (RN-06), mínimo al modificar (RN-01) | Todavía no están implementados; llegan en las historias siguientes. |
+| Modificar y cancelar pedidos (RN-03, RN-11), devolver stock al cancelar (RN-06), mínimo al modificar (RN-01) | Todavía no están implementados; llegan en las historias siguientes. Por ahora, pedir CANCELADO en el cambio de estado responde 400 RN-10. |
 | Crear pedidos como ADMIN u OPERADOR a nombre de un cliente | Va en HU-11 (#68); por ahora se prueba que reciben 403. |
 | Mutaciones exhaustivas | Las mutaciones se eligieron a mano (una por regla y por límite), no con una herramienta que genere todas las posibles. |
