@@ -14,6 +14,9 @@
    - `ALLOWED_HOSTS` (dominio de Render)
    - `CORS_ALLOWED_ORIGINS` y `CSRF_TRUSTED_ORIGINS` (dominio de Vercel)
 5. Health check path: `/api/v1/health/`
+6. Datos de demostración (una vez, desde la shell de Render, con `DEMO_PASSWORD` cargada
+   como variable de entorno): `python manage.py seed_demo`. Para regenerar los pedidos con
+   las fechas del día: `python manage.py seed_demo --reset --forzar`. Ver [demo.md](demo.md).
 
 ## Frontend en Vercel
 
