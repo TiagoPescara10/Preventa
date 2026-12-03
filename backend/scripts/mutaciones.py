@@ -1,32 +1,57 @@
 """Pruebas de mutación de pedidos: comprueba que los tests detectan errores reales.
 
-Para cada mutación reemplaza un fragmento del código por una versión con un error, corre
-los tests, cuenta cuántos fallan y restaura el archivo original. Una mutación que no hace
-fallar ningún test indica un hueco en las pruebas (salvo las marcadas como equivalentes,
-que no cambian el comportamiento).
+Para cada mutación reemplaza un fragmento del código por una versión con un error y corre
+los tests del grupo con `pytest -x`: alcanza con que falle uno para saber que la mutación
+se detecta, y se anota cuál fue. Una mutación que no hace fallar ningún test indica un
+hueco en las pruebas (salvo las marcadas como equivalentes, que no cambian el
+comportamiento).
 
-Uso, desde backend/ y con la base de tests disponible (Postgres en el puerto 5433):
+Uso, desde backend/ y con Postgres disponible (puerto 5433):
 
-    .venv/bin/python scripts/mutaciones.py              # todos los grupos
-    .venv/bin/python scripts/mutaciones.py servicios    # crear_pedido (~15 minutos)
-    .venv/bin/python scripts/mutaciones.py estados      # cambio de estado (~8 minutos)
-    .venv/bin/python scripts/mutaciones.py modificacion # modificar y cancelar (~12 minutos)
-    .venv/bin/python scripts/mutaciones.py fechas       # fecha de entrega (~10 segundos)
+    .venv/bin/python scripts/mutaciones.py                    # todos los grupos
+    .venv/bin/python scripts/mutaciones.py estados fechas     # algunos grupos
+    .venv/bin/python scripts/mutaciones.py -m "RN-11"         # las que tienen el texto en el nombre
+    .venv/bin/python scripts/mutaciones.py --listar           # grupos y nombres, sin correr nada
+    .venv/bin/python scripts/mutaciones.py -j 1               # sin paralelismo
 
-Imprime una tabla en Markdown (la de docs/pruebas.md) y termina con código 1 si alguna
-mutación no equivalente sobrevive.
+Imprime una tabla en Markdown por grupo (las de docs/pruebas.md) y termina con código 1 si
+alguna mutación no equivalente sobrevive.
 
-**Seguridad.** Antes de mutar guarda una copia `<archivo>.orig` y la restaura al terminar,
-también con Ctrl+C. Si encuentra una copia de una corrida interrumpida, no arranca: revisá
-el archivo con `git diff` y restauralo antes de volver a correr.
+**Cómo corre.** Cada worker trabaja sobre su propia copia del backend en un directorio
+temporal y con su propia base de tests, así dos workers nunca mutan el mismo archivo ni
+comparten datos, y los tests de concurrencia de uno no ven las filas del otro. El código
+del repo no se modifica nunca: la mutación se escribe en la copia del worker y se restaura
+ahí mismo al terminar cada corrida. Antes de cada corrida la base del worker se clona de
+una plantilla ya migrada (`CREATE DATABASE ... TEMPLATE`), que tarda menos de un segundo, y
+pytest la usa con `--reuse-db`. No se reutiliza la base de la corrida anterior porque los
+tests con `transaction=True` vacían las tablas al terminar, incluidos los datos que cargan
+las migraciones.
+
+**Chequeos previos.** Antes de mutar comprueba que cada fragmento aparece una sola vez en
+su archivo. Los tests de cada grupo se corren también sin mutaciones, a la par de las
+primeras mutaciones: si alguno falla, la corrida se corta sin informar resultados. Al final
+comprueba que los archivos del repo no cambiaron.
+
+**Paralelismo.** Con varios workers, un test de concurrencia puede no llegar a provocar la
+carrera por la carga de la máquina, y una mutación de bloqueos sobreviviría por azar. Por
+eso las que sobreviven se repiten solas, sin otros workers, antes de darlas por no
+detectadas.
 """
 
 import argparse
+import hashlib
+import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+import tempfile
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -425,71 +450,403 @@ GRUPOS = {
 }
 
 
-def correr_tests(tests: str) -> tuple[int, str]:
-    """Corre pytest y devuelve (tests que fallan, línea de resumen)."""
-    resultado = subprocess.run(
-        [sys.executable, "-m", "pytest", tests, "-q", "-p", "no:cacheprovider"],
-        cwd=BACKEND,
-        capture_output=True,
-        text=True,
-        timeout=900,
-    )
-    lineas = resultado.stdout.strip().splitlines()
-    resumen = lineas[-1] if lineas else resultado.stderr.strip()
-    fallan = re.search(r"(\d+) failed", resumen)
-    errores = re.search(r"(\d+) errors?", resumen)
-    return int(fallan.group(1) if fallan else 0) + int(errores.group(1) if errores else 0), resumen
+# --- Ejecución ---------------------------------------------------------------
+
+TIMEOUT_PYTEST = 900  # segundos por corrida de pytest
+WORKERS_POR_DEFECTO = 2  # medido: 2 es lo más rápido en 4 núcleos; con 3 o 4 compiten con Postgres
+NO_SE_COPIA = shutil.ignore_patterns(
+    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".env", "*.orig", "scripts"
+)
+PRIMER_FALLO = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
 
 
-def correr_grupo(nombre: str, grupo: Grupo) -> list[Mutacion]:
-    """Aplica cada mutación del grupo. Devuelve las no equivalentes que sobrevivieron."""
-    archivo = BACKEND / grupo.archivo
-    copia = archivo.with_name(archivo.name + ".orig")
-    if copia.exists():
-        sys.exit(
-            f"Existe {copia}: una corrida anterior se interrumpió. Revisá {archivo} con "
-            "git diff, restauralo y borrá la copia antes de volver a correr."
+@dataclass(frozen=True)
+class Tarea:
+    grupo: str
+    mutacion: Mutacion | None  # None: la corrida de control, sin mutar
+
+
+class ControlFallido(Exception):
+    """Un test falla sin mutaciones: los resultados de la corrida no sirven."""
+
+    def __init__(self, resultado: "Resultado") -> None:
+        super().__init__(f"{resultado.tarea.grupo}: {resultado.primer_test}")
+
+
+@dataclass
+class Resultado:
+    tarea: Tarea
+    primer_test: str | None  # el primer test que falla; None si pasan todos
+    segundos: float
+    repetida: bool = False  # sobrevivió en paralelo y se repitió sola
+
+
+class Postgres:
+    """Crea, clona y borra las bases de tests de los workers."""
+
+    def __init__(self) -> None:
+        import environ  # del entorno virtual del backend
+
+        env = environ.Env()
+        environ.Env.read_env(BACKEND / ".env")
+        self.url = env.str("DATABASE_URL")
+        self.datos = env.db_url("DATABASE_URL")
+        self.plantilla = f"test_{self.datos['NAME']}_mut_plantilla"
+        self.clonando = threading.Lock()  # un CREATE DATABASE por vez sobre la plantilla
+
+    def url_con_base(self, nombre: str) -> str:
+        from urllib.parse import urlsplit
+
+        return urlsplit(self.url)._replace(path=f"/{nombre}").geturl()
+
+    def nombre_worker(self, numero: int) -> str:
+        """Nombre de la base del worker. Django le antepone `test_` para la de tests."""
+        return f"{self.datos['NAME']}_mut{numero}"
+
+    def ejecutar(self, *sentencias) -> None:
+        import psycopg
+
+        with psycopg.connect(
+            host=self.datos["HOST"],
+            port=self.datos["PORT"] or None,
+            user=self.datos["USER"],
+            password=self.datos["PASSWORD"],
+            dbname="postgres",
+            autocommit=True,
+        ) as conexion:
+            for sentencia in sentencias:
+                conexion.execute(sentencia)
+
+    def borrar(self, nombre: str) -> None:
+        from psycopg import sql
+
+        self.ejecutar(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(nombre)))
+
+    def crear_plantilla(self, copia: Path) -> None:
+        """Crea la plantilla y le aplica las migraciones, una sola vez por corrida."""
+        from psycopg import sql
+
+        self.borrar(self.plantilla)
+        self.ejecutar(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(self.plantilla)))
+        resultado = subprocess.run(
+            [sys.executable, "manage.py", "migrate", "--noinput"],
+            cwd=copia,
+            env=entorno(self.url_con_base(self.plantilla)),
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_PYTEST,
         )
-    original = archivo.read_text()
-    for mutacion in grupo.mutaciones:
-        if original.count(mutacion.original) != 1:
-            sys.exit(f"«{mutacion.nombre}»: el fragmento no aparece una sola vez en {archivo}.")
+        if resultado.returncode:
+            raise RuntimeError(f"No se pudo migrar la plantilla:\n{resultado.stderr}")
 
-    ok, resumen = correr_tests(grupo.tests)
-    if ok:
-        sys.exit(f"Los tests fallan sin mutaciones ({resumen}): arreglalos primero.")
+    def clonar_plantilla(self, numero: int) -> None:
+        from psycopg import sql
 
-    print(f"\n### {nombre}: `{grupo.archivo}`, contra `{grupo.tests}`\n")
-    print("| Mutación | Tests que fallan |")
-    print("| --- | --- |")
-    sobrevivientes = []
-    shutil.copy2(archivo, copia)
+        base = sql.Identifier(f"test_{self.nombre_worker(numero)}")
+        with self.clonando:
+            self.ejecutar(
+                sql.SQL("DROP DATABASE IF EXISTS {}").format(base),
+                sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                    base, sql.Identifier(self.plantilla)
+                ),
+            )
+
+
+def entorno(url_base: str) -> dict[str, str]:
+    """Variables para los procesos hijos: su propia base y sin `.pyc`.
+
+    Sin `.pyc`, Python siempre compila el archivo mutado: si la mutación no cambia el
+    tamaño y se escribe en el mismo segundo, podría usar el `.pyc` de la versión anterior.
+    """
+    return {
+        **os.environ,
+        "DATABASE_URL": url_base,
+        "DJANGO_SETTINGS_MODULE": "config.settings.test",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+
+
+@dataclass
+class Worker:
+    numero: int
+    copia: Path
+    postgres: Postgres
+    proceso: subprocess.Popen | None = field(default=None, repr=False)
+
+    def correr(self, tarea: Tarea) -> Resultado:
+        """Aplica la mutación en su copia, corre los tests y restaura el archivo."""
+        grupo = GRUPOS[tarea.grupo]
+        archivo = self.copia / grupo.archivo
+        original = archivo.read_text()
+        inicio = time.monotonic()
+        try:
+            if tarea.mutacion:
+                archivo.write_text(original.replace(tarea.mutacion.original, tarea.mutacion.mutado))
+            primer_test = self._pytest(grupo.tests)
+        finally:
+            archivo.write_text(original)
+        return Resultado(tarea, primer_test, time.monotonic() - inicio)
+
+    def _pytest(self, tests: str) -> str | None:
+        self.postgres.clonar_plantilla(self.numero)
+        self.proceso = subprocess.Popen(
+            [sys.executable, "-m", "pytest", tests, "-x", "-q", "-p", "no:cacheprovider"]
+            + ["--reuse-db"],
+            cwd=self.copia,
+            env=entorno(self.postgres.url_con_base(self.postgres.nombre_worker(self.numero))),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        try:
+            salida, _ = self.proceso.communicate(timeout=TIMEOUT_PYTEST)
+        except subprocess.TimeoutExpired:
+            self.proceso.kill()
+            return f"(se cortó a los {TIMEOUT_PYTEST} s)"
+        if self.proceso.returncode == 0:
+            return None
+        fallo = PRIMER_FALLO.search(salida)
+        if fallo:
+            return fallo.group(1)
+        ultima = salida.strip().splitlines()[-1:] or ["sin salida"]
+        return f"(pytest terminó con código {self.proceso.returncode}: {ultima[0]})"
+
+    def cortar(self) -> None:
+        if self.proceso and self.proceso.poll() is None:
+            self.proceso.kill()
+
+
+def correr_en_paralelo(workers: list[Worker], tareas: list[Tarea]) -> list[Resultado]:
+    """Reparte las tareas entre los workers. Cada worker corre una tarea por vez."""
+    cola: queue.Queue[Tarea] = queue.Queue()
+    for tarea in tareas:
+        cola.put(tarea)
+    resultados: list[Resultado] = []
+    errores: list[BaseException] = []
+    total = len(tareas)
+
+    def trabajar(worker: Worker) -> None:
+        while not errores:
+            try:
+                tarea = cola.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                resultado = worker.correr(tarea)
+            except BaseException as error:  # noqa: BLE001 - se informa en el hilo principal
+                errores.append(error)
+                return
+            if resultado.tarea.mutacion is None and resultado.primer_test:
+                errores.append(ControlFallido(resultado))
+                return
+            resultados.append(resultado)
+            informar_avance(len(resultados), total, resultado)
+
+    hilos = [threading.Thread(target=trabajar, args=(w,), daemon=True) for w in workers]
+    for hilo in hilos:
+        hilo.start()
     try:
-        for mutacion in grupo.mutaciones:
-            archivo.write_text(original.replace(mutacion.original, mutacion.mutado))
-            fallan, _ = correr_tests(grupo.tests)
-            nota = " (equivalente)" if mutacion.equivalente else ""
-            print(f"| {mutacion.nombre} | {fallan}{nota} |", flush=True)
-            if fallan == 0 and not mutacion.equivalente:
-                sobrevivientes.append(mutacion)
+        while any(hilo.is_alive() for hilo in hilos):
+            for hilo in hilos:
+                hilo.join(timeout=0.5)
+    except KeyboardInterrupt:
+        errores.append(KeyboardInterrupt())
+        for worker in workers:
+            worker.cortar()
+        for hilo in hilos:
+            hilo.join()
+        raise
+    if errores:
+        raise errores[0]
+    return resultados
+
+
+def informar_avance(hechas: int, total: int, resultado: Resultado) -> None:
+    tarea = resultado.tarea
+    nombre = tarea.mutacion.nombre if tarea.mutacion else "control, sin mutar"
+    estado = resultado.primer_test or "ningún test falla"
+    print(
+        f"[{hechas}/{total}] {tarea.grupo} · {nombre} → {estado} ({resultado.segundos:.0f} s)",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
+@contextmanager
+def preparar_workers(cantidad: int) -> Iterator[list[Worker]]:
+    """Copia el backend para cada worker y arma la plantilla; al salir borra todo."""
+    postgres = Postgres()
+    directorio = Path(tempfile.mkdtemp(prefix="mutaciones-"))
+    workers = []
+    try:
+        for numero in range(1, cantidad + 1):
+            copia = directorio / f"worker{numero}"
+            shutil.copytree(BACKEND, copia, ignore=NO_SE_COPIA)
+            if (BACKEND / ".env").exists():
+                (copia / ".env").symlink_to(BACKEND / ".env")
+            workers.append(Worker(numero, copia, postgres))
+        postgres.crear_plantilla(workers[0].copia)
+        yield workers
     finally:
-        archivo.write_text(original)
-        copia.unlink()
-    return sobrevivientes
+        for worker in workers:
+            worker.cortar()
+        shutil.rmtree(directorio, ignore_errors=True)
+        for worker in workers:
+            postgres.borrar(f"test_{postgres.nombre_worker(worker.numero)}")
+        postgres.borrar(postgres.plantilla)
+
+
+# --- Selección, chequeos y tablas ---------------------------------------------
+
+
+def elegir(grupos: list[str], textos: list[str]) -> dict[str, list[Mutacion]]:
+    """Las mutaciones a correr por grupo: de los grupos pedidos y, con -m, por nombre."""
+    elegidas = {}
+    for nombre in grupos or GRUPOS:
+        mutaciones = [
+            mutacion
+            for mutacion in GRUPOS[nombre].mutaciones
+            if not textos or any(t.casefold() in mutacion.nombre.casefold() for t in textos)
+        ]
+        if mutaciones:
+            elegidas[nombre] = mutaciones
+    if not elegidas:
+        sys.exit("Ninguna mutación coincide con lo pedido. Mirá los nombres con --listar.")
+    return elegidas
+
+
+def chequear_fragmentos(elegidas: dict[str, list[Mutacion]]) -> None:
+    for nombre, mutaciones in elegidas.items():
+        archivo = BACKEND / GRUPOS[nombre].archivo
+        copia_vieja = archivo.with_name(archivo.name + ".orig")
+        if copia_vieja.exists():
+            sys.exit(
+                f"Existe {copia_vieja}, de una corrida interrumpida de una versión anterior del "
+                f"script. Revisá {archivo} con git diff, restauralo y borrá la copia."
+            )
+        codigo = archivo.read_text()
+        for mutacion in mutaciones:
+            if codigo.count(mutacion.original) != 1:
+                sys.exit(f"«{mutacion.nombre}»: el fragmento no aparece una sola vez en {archivo}.")
+
+
+def controles(elegidas: dict[str, list[Mutacion]]) -> list[Tarea]:
+    """Las corridas sin mutar que hacen falta: una por grupo, salvo que sus tests ya estén
+    dentro de los de otro grupo elegido (los de `estados` están dentro de `apps/pedidos`)."""
+    tareas = []
+    for nombre in elegidas:
+        tests = GRUPOS[nombre].tests
+        cubierto = any(
+            otro != nombre and tests.startswith(GRUPOS[otro].tests.rstrip("/") + "/")
+            for otro in elegidas
+        )
+        if not cubierto:
+            tareas.append(Tarea(nombre, None))
+    return tareas
+
+
+def huellas(elegidas: dict[str, list[Mutacion]]) -> dict[str, str]:
+    archivos = {GRUPOS[nombre].archivo for nombre in elegidas}
+    return {a: hashlib.sha256((BACKEND / a).read_bytes()).hexdigest() for a in sorted(archivos)}
+
+
+def imprimir_tablas(elegidas: dict[str, list[Mutacion]], resultados: list[Resultado]) -> None:
+    por_tarea = {(r.tarea.grupo, r.tarea.mutacion): r for r in resultados}
+    for nombre, mutaciones in elegidas.items():
+        grupo = GRUPOS[nombre]
+        print(f"\n### {nombre}: `{grupo.archivo}`, contra `{grupo.tests}`\n")
+        print("| Mutación | Detectada | Primer test que la detecta |")
+        print("| --- | --- | --- |")
+        for mutacion in mutaciones:
+            resultado = por_tarea[(nombre, mutacion)]
+            test = resultado.primer_test
+            if test is None:
+                detectada = "No (equivalente)" if mutacion.equivalente else "**No**"
+            elif mutacion.equivalente:
+                detectada = "Sí, aunque está marcada como equivalente: revisala"
+            else:
+                detectada = "Sí, al repetirla sola" if resultado.repetida else "Sí"
+            celda = f"`{test.rsplit('/', 1)[-1]}`" if test and not test.startswith("(") else test
+            print(f"| {mutacion.nombre} | {detectada} | {celda or '—'} |")
+
+
+def formatear(segundos: float) -> str:
+    minutos, resto = divmod(round(segundos), 60)
+    return f"{minutos} min {resto} s" if minutos else f"{resto} s"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "grupo", nargs="?", choices=[*GRUPOS, "todas"], default="todas", help="qué mutar"
+        "grupos", nargs="*", help=f"grupos: {', '.join(GRUPOS)} (todos si no se indica)"
     )
+    parser.add_argument(
+        "-m",
+        "--mutacion",
+        action="append",
+        default=[],
+        metavar="TEXTO",
+        help="solo las mutaciones cuyo nombre contiene TEXTO (se puede repetir)",
+    )
+    parser.add_argument(
+        "-j",
+        "--workers",
+        type=int,
+        default=WORKERS_POR_DEFECTO,
+        help=f"mutaciones en paralelo (por defecto {WORKERS_POR_DEFECTO})",
+    )
+    parser.add_argument("--listar", action="store_true", help="muestra grupos y mutaciones")
     args = parser.parse_args()
-    elegidos = GRUPOS if args.grupo == "todas" else {args.grupo: GRUPOS[args.grupo]}
+    desconocidos = [nombre for nombre in args.grupos if nombre not in GRUPOS]
+    if desconocidos:
+        parser.error(f"grupos desconocidos: {', '.join(desconocidos)}")
 
-    sobrevivientes = []
-    for nombre, grupo in elegidos.items():
-        sobrevivientes += correr_grupo(nombre, grupo)
+    elegidas = elegir(args.grupos, args.mutacion)
+    if args.listar:
+        for nombre, mutaciones in elegidas.items():
+            print(f"{nombre} ({GRUPOS[nombre].archivo}, contra {GRUPOS[nombre].tests}):")
+            for mutacion in mutaciones:
+                print(f"  - {mutacion.nombre}{' (equivalente)' if mutacion.equivalente else ''}")
+        return
+    chequear_fragmentos(elegidas)
+    antes = huellas(elegidas)
+    inicio = time.monotonic()
 
+    # Primero los controles (sin mutar) y después las mutaciones de los grupos que corren
+    # una app entera, que son las más lentas: así ningún worker se queda con una larga al
+    # final. Los controles corren a la par de las primeras mutaciones; si uno falla, se
+    # corta todo.
+    mutaciones = [Tarea(nombre, m) for nombre, lista in elegidas.items() for m in lista]
+    mutaciones.sort(key=lambda tarea: GRUPOS[tarea.grupo].tests.endswith(".py"))
+    tareas = controles(elegidas) + mutaciones
+    cantidad = max(1, min(args.workers, len(tareas)))
+    with preparar_workers(cantidad) as workers:
+        print(f"Plantilla migrada; {cantidad} workers.", file=sys.stderr, flush=True)
+        try:
+            resultados = correr_en_paralelo(workers, tareas)
+        except ControlFallido as error:
+            sys.exit(f"Los tests fallan sin mutaciones ({error}): arreglalos primero.")
+        resultados = [r for r in resultados if r.tarea.mutacion is not None]
+
+        dudosas = [
+            r for r in resultados if r.primer_test is None and not r.tarea.mutacion.equivalente
+        ]
+        if dudosas and cantidad > 1:
+            print(f"Repito solas {len(dudosas)} que sobrevivieron.", file=sys.stderr, flush=True)
+            for resultado in dudosas:
+                repetido = correr_en_paralelo(workers[:1], [resultado.tarea])[0]
+                resultado.primer_test, resultado.repetida = repetido.primer_test, True
+
+    if huellas(elegidas) != antes:
+        sys.exit("¡Cambió un archivo del repo durante la corrida! Revisalo con git diff.")
+    imprimir_tablas(elegidas, resultados)
+    print(f"\nTiempo total: {formatear(time.monotonic() - inicio)} con {cantidad} workers.")
+
+    sobrevivientes = [
+        r.tarea.mutacion
+        for r in resultados
+        if r.primer_test is None and not r.tarea.mutacion.equivalente
+    ]
     if sobrevivientes:
         print("\nMutaciones que no detecta ningún test:")
         for mutacion in sobrevivientes:
@@ -499,4 +856,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(
+            "\nCortado. Los archivos del repo no se tocan; las copias y las bases de los "
+            "workers ya se borraron."
+        )
