@@ -1,6 +1,6 @@
 # Estrategia de pruebas
 
-Cómo se prueban las reglas de negocio de pedidos (HU-09): qué casos se eligieron y por qué, cómo se prueba la concurrencia y cómo se comprobó que los tests detectan errores (pruebas de mutación). Cubre `apps/pedidos/fechas.py` (RN-02) y `apps/pedidos/services.py` (`crear_pedido`, el cambio de estado de HU-13 y la modificación y cancelación de HU-12 y HU-14).
+Cómo se prueban las reglas de negocio de pedidos (HU-09): qué casos se eligieron y por qué, cómo se prueba la concurrencia y cómo se comprobó que los tests detectan errores (pruebas de mutación). Cubre `apps/pedidos/fechas.py` (RN-02) y `apps/pedidos/services.py` (`crear_pedido`, el cambio de estado de HU-13 y la modificación y cancelación de HU-12 y HU-14) y el panel de pedidos del día de HU-15 (`selectors.py`).
 
 ## Cómo se corren
 
@@ -21,11 +21,13 @@ Los tests usan PostgreSQL (puerto 5433 en desarrollo): los bloqueos `select_for_
 | `tests/test_crear_pedido.py` | El servicio `crear_pedido`: una sección por regla, orden de las reglas, atomicidad y concurrencia | 65 |
 | `tests/test_cambiar_estado.py` | `cambiar_estado` y `cambiar_estado_masivo` (RN-10 y devolución de stock de RN-06): cada transición válida e inválida, permisos, masivo todo o nada, concurrencia y los endpoints `/estado/` y `/estado-masivo/` | 77 |
 | `tests/test_modificar_cancelar.py` | `modificar_pedido` y `cancelar_pedido`: RN-03 y RN-11 por rol y alrededor del corte, lo que se reaplica de crear (RN-01, RN-05, RN-06, RN-07, RN-08, RN-09), atomicidad, concurrencia, que `puede_modificar` y `puede_cancelar` del detalle digan lo mismo que los servicios, y los endpoints `/items/` y `/cancelar/` | 125 |
+| `tests/test_panel.py` | Panel del día (HU-15): cada indicador (cantidad, monto, bultos, por estado), cada filtro (fecha, zona, estado), los comercios que no pidieron, la fecha por defecto (próximo reparto, en hora de Córdoba), el endpoint `/panel/`, permisos y cantidad de consultas | 63 |
+| `tests/test_pedido_operador.py` | HU-11: ADMIN y OPERADOR cargan un pedido a nombre de un comercio, con las mismas reglas y respuestas que si lo mandara el comercio | 38 |
 | `tests/test_api.py` | `POST /api/v1/pedidos/`: formato de la respuesta, status, código e ítem de cada error, permisos | 22 |
 | `tests/test_models.py` | Restricciones de la base (respaldo de RN-04, RN-07, RN-08, RN-10 y RN-14) | 50 |
 | `tests/test_services.py` | Numeración correlativa (RN-14), incluida la concurrencia | 5 |
 | `tests/test_admin.py` | El admin de Django es de solo lectura | 6 |
-| `core/tests/test_matriz_permisos.py` | Cada endpoint × cada rol (incluidas las filas "crear pedido", "avanzar estado", "modificar" y "cancelar") | — |
+| `core/tests/test_matriz_permisos.py` | Cada endpoint × cada rol (incluidas las filas "crear pedido", "avanzar estado", "modificar", "cancelar" y "ver panel") | — |
 
 Los tests de reglas se nombran `test_rnXX_...` para encontrarlos por código. Las restricciones de la base se prueban con `.create()` sin `full_clean()`, así lo que se rechaza lo rechaza la base misma y no la validación de Django.
 
@@ -118,11 +120,12 @@ El script `backend/scripts/mutaciones.py` aplica cada mutación reemplazando un 
 
 ```bash
 cd backend
-.venv/bin/python scripts/mutaciones.py                  # todos los grupos: unos 4 min 30 s
+.venv/bin/python scripts/mutaciones.py                  # todos los grupos: unos 5 min 30 s
 .venv/bin/python scripts/mutaciones.py servicios        # crear_pedido: unos 3 min 50 s
 .venv/bin/python scripts/mutaciones.py estados          # cambio de estado: 1 min
 .venv/bin/python scripts/mutaciones.py modificacion     # modificar y cancelar: unos 2 min 20 s
 .venv/bin/python scripts/mutaciones.py fechas           # fecha de entrega: menos de 1 min
+.venv/bin/python scripts/mutaciones.py panel            # panel del día: 1 min
 .venv/bin/python scripts/mutaciones.py estados fechas   # varios grupos
 .venv/bin/python scripts/mutaciones.py -m "RN-11"       # solo las que tienen ese texto en el nombre
 .venv/bin/python scripts/mutaciones.py --listar         # grupos y nombres, sin correr nada
@@ -131,13 +134,13 @@ cd backend
 
 - **Salida:** imprime en Markdown las tablas de esta sección, listas para pegar acá. El avance de cada mutación sale por la salida de errores.
 - **Código de salida:** termina con código 1 si alguna mutación no equivalente no hace fallar ningún test, y lista cuáles son.
-- **Tests de cada grupo:** cada grupo corre solo los tests de su app o de su archivo (`apps/pedidos`, `test_cambiar_estado.py`, `test_modificar_cancelar.py`, `test_fechas.py`), no toda la suite.
+- **Tests de cada grupo:** cada grupo corre solo los tests de su app o de su archivo (`apps/pedidos`, `test_cambiar_estado.py`, `test_modificar_cancelar.py`, `test_fechas.py`, `test_panel.py`), no toda la suite.
 - **Workers:** cada worker trabaja sobre su propia copia del backend en un directorio temporal y con su propia base de tests. Dos workers nunca mutan el mismo archivo, y los tests de concurrencia de uno no ven los datos de otro.
 - **Base de tests:** al arrancar se crea una base plantilla y se migra una sola vez. Antes de cada corrida, la base del worker se clona de esa plantilla (`CREATE DATABASE ... TEMPLATE`, menos de un segundo) y pytest la usa con `--reuse-db`. No se reutiliza la base de la corrida anterior porque los tests con `transaction=True` vacían las tablas al terminar, incluidos los datos que cargan las migraciones; con `--reuse-db` solo, `test_la_migracion_deja_el_contador_listo_para_el_a_1001` falla.
 - **Chequeos previos:** antes de empezar comprueba que cada fragmento aparece una sola vez en el archivo. Si cambiás el código y un fragmento ya no coincide, el script avisa cuál es: actualizá esa mutación en el script. Los tests de cada grupo se corren también sin mutaciones, a la par de las primeras mutaciones; si alguno falla, la corrida se corta sin informar resultados. El control de un grupo se saltea si sus tests ya están dentro de los de otro grupo elegido: los de `estados`, `modificacion` y `fechas` están dentro de `apps/pedidos`.
 - **Seguridad:** el código del repo no se modifica nunca. La mutación se escribe en la copia del worker y se restaura ahí mismo al terminar cada corrida. Al final, el script comprueba que los archivos del repo no cambiaron. Con Ctrl+C corta los procesos de pytest y borra las copias y las bases de los workers. Los procesos hijos corren con `PYTHONDONTWRITEBYTECODE=1`, así Python nunca usa un `.pyc` de otra versión del archivo.
 - **Paralelismo y concurrencia:** con varios workers, un test de concurrencia podría no llegar a provocar la carrera por la carga de la máquina, y una mutación de bloqueos sobreviviría por azar. Por eso las que sobreviven se repiten solas, sin otros workers, antes de darlas por no detectadas.
-- **Agregar una mutación:** se suma una `Mutacion(nombre, original, mutado)` al grupo que corresponda. Si la mutación no cambia el comportamiento, se marca con `equivalente=True`.
+- **Agregar una mutación:** se suma una `Mutacion(nombre, original, mutado)` al grupo que corresponda. Si la mutación no cambia el comportamiento, se marca con `equivalente=True`. Si muta otro archivo que el del grupo, se indica con `archivo=`: el grupo `panel` muta `selectors.py` y también `proximo_reparto` y `hoy_en_cordoba` de `fechas.py`.
 
 ### Tiempos
 
@@ -154,7 +157,7 @@ Antes, por grupo, se estimaba multiplicando lo que tarda una corrida de sus test
 
 La mayor parte de la mejora viene de `-x`. Cuando una mutación se detecta, pytest corta en el primer test que falla, y pytest-django deja los tests con `transaction=True`, los más lentos, para el final. Con más de 2 workers la corrida se vuelve más lenta: cada pytest usa un núcleo y Postgres compite por los mismos 4.
 
-Las corridas con 1, 2 y 3 workers dieron exactamente las mismas tablas, con el mismo primer test en cada mutación.
+Las corridas con 1, 2 y 3 workers dieron exactamente las mismas tablas, con el mismo primer test en cada mutación. Con el grupo `panel` (HU-15) son 89 mutaciones, y la corrida completa con 2 workers tarda 5 min 28 s.
 
 ### `crear_pedido` (`services.py`), contra los 504 tests de `apps/pedidos`
 
@@ -253,6 +256,35 @@ Las 22 mutaciones hacen fallar al menos un test.
 
 La última mutación es **equivalente**: no cambia el comportamiento, así que ningún test puede detectarla. El corte de un reparto de hoy fue ayer a la hora de corte, y eso siempre es anterior a cualquier momento de hoy, por lo que ese día nunca se elige. El código empieza a buscar desde mañana solo para que la intención quede clara.
 
+### Panel del día (`selectors.py` y `fechas.py`), contra los 63 tests de `test_panel.py`
+
+| Mutación | Detectada | Primer test que la detecta |
+| --- | --- | --- |
+| Indicadores: cuentan los cancelados | Sí | `test_panel.py::test_cancelados_y_no_entregados_no_cuentan_en_los_indicadores[CANCELADO]` |
+| Indicadores: cuentan los no entregados | Sí | `test_panel.py::test_cancelados_y_no_entregados_no_cuentan_en_los_indicadores[NO_ENTREGADO]` |
+| Indicadores: ignoran el filtro de estado | Sí | `test_panel.py::test_estado_filtra_cantidad_monto_y_bultos` |
+| Por estado: aplica el filtro de estado | Sí | `test_panel.py::test_por_estado_cuenta_cada_estado_incluidos_los_que_no_se_preparan` |
+| Bultos: cuenta ítems en vez de sumar cantidades | Sí | `test_panel.py::test_bultos_suma_las_cantidades_de_todos_los_items_de_todos_los_pedidos` |
+| Bultos: sin el filtro de estados | Sí | `test_panel.py::test_cancelados_y_no_entregados_no_cuentan_en_los_indicadores[CANCELADO]` |
+| Monto: sin el filtro de estados | Sí | `test_panel.py::test_cancelados_y_no_entregados_no_cuentan_en_los_indicadores[CANCELADO]` |
+| Monto: null en vez de 0 sin pedidos | Sí | `test_panel.py::test_sin_pedidos_los_indicadores_dan_cero` |
+| Fecha: trae también las fechas posteriores | Sí | `test_panel.py::test_fecha_solo_cuenta_los_pedidos_de_esa_fecha_de_entrega` |
+| Zona: los indicadores ignoran la zona | Sí | `test_panel.py::test_zona_solo_cuenta_los_pedidos_de_esa_zona` |
+| Sin pedido: trae comercios inactivos | Sí | `test_panel.py::test_no_trae_comercios_inactivos` |
+| Sin pedido: ignora los días de reparto de la zona | Sí | `test_panel.py::test_no_trae_comercios_de_zonas_que_no_reparten_ese_dia` |
+| Sin pedido: un pedido cancelado cuenta como que pidió | Sí | `test_panel.py::test_un_comercio_con_el_pedido_cancelado_todavia_no_pidio` |
+| Sin pedido: un pedido de cualquier fecha cuenta | Sí | `test_panel.py::test_un_pedido_de_otra_fecha_no_cuenta` |
+| Sin pedido: ignora la zona | Sí | `test_panel.py::test_con_zona_solo_trae_los_de_esa_zona` |
+| Sin pedido: sin orden por nombre | Sí | `test_panel.py::test_con_zona_solo_trae_los_de_esa_zona` |
+| Fecha por defecto: también las zonas inactivas | Sí | `test_panel.py::test_fecha_por_defecto_ignora_las_zonas_inactivas` |
+| Fecha por defecto: ignora la zona elegida | Sí | `test_panel.py::test_fecha_por_defecto_con_zona_es_el_proximo_reparto_de_esa_zona` |
+| Fecha por defecto: sin días de reparto da None | Sí | `test_panel.py::test_fecha_por_defecto_sin_dias_de_reparto_es_hoy` |
+| Próximo reparto: no incluye hoy | Sí | `test_panel.py::test_proximo_reparto_es_el_primer_dia_de_reparto_desde_hoy_incluido[martes-hoy]` |
+| Próximo reparto: busca solo 6 días | Sí | `test_panel.py::test_proximo_reparto_de_una_zona_de_un_solo_dia_puede_ser_en_seis_dias` |
+| Hoy en UTC y no en hora de Córdoba | Sí | `test_panel.py::test_hoy_es_la_fecha_en_hora_de_cordoba` |
+
+Las 22 mutaciones hacen fallar al menos un test. El grupo solo tarda unos 55 segundos.
+
 ## Lo que no se cubre y por qué
 
 | Qué | Por qué |
@@ -261,5 +293,4 @@ La última mutación es **equivalente**: no cambia el comportamiento, así que n
 | Ausencia de deadlocks | No se puede reproducir de forma confiable en un test. Se previene con el orden fijo de los bloqueos, documentado en `services.py`. |
 | Concurrencia demostrada formalmente | Los tests prueban escenarios concretos (2 y 4 transacciones). La barrera asegura que la carrera ocurra en esos escenarios, pero no demuestra que no haya otras intercalaciones problemáticas. |
 | Feriados | Fuera del MVP: un día de reparto que cae en feriado se trata como cualquier otro. |
-| Crear pedidos como ADMIN u OPERADOR a nombre de un cliente | Va en HU-11 (#68); por ahora se prueba que reciben 403. |
 | Mutaciones exhaustivas | Las mutaciones se eligieron a mano (una por regla y por límite), no con una herramienta que genere todas las posibles. |
