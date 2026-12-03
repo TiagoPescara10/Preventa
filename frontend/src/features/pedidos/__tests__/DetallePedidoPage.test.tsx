@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as pedidosApi from '../../../api/pedidos'
 import { crearQueryClient } from '../../../lib/queryClient'
+import { esperarSinViolaciones } from '../../../test/axe'
 import { DetallePedidoPage } from '../DetallePedidoPage'
 import { errorHttp, PEDIDO } from './datos'
 
@@ -405,5 +406,23 @@ describe('Historial de modificaciones', () => {
     renderDetalle('/mis-pedidos/77')
 
     expect(await screen.findByText('Sin modificaciones.')).toBeVisible()
+  })
+})
+
+describe('accesibilidad de cancelar con motivo (axe-core)', () => {
+  it('diálogo abierto y con el error del motivo obligatorio', async () => {
+    api.obtenerPedido.mockResolvedValue({
+      ...PEDIDO,
+      estado: 'EN_PREPARACION',
+      puede_cancelar: true,
+    })
+    const { user } = renderDetalle('/pedidos/77')
+    await user.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
+    const dialogo = screen.getByRole('dialog')
+    await esperarSinViolaciones()
+
+    await user.click(within(dialogo).getByRole('button', { name: 'Cancelar pedido' }))
+    await within(dialogo).findByText(/Escribí el motivo/)
+    await esperarSinViolaciones()
   })
 })

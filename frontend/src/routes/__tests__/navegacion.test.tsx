@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authApi from '../../api/auth'
 import { AuthProvider } from '../../features/auth/AuthProvider'
 import { guardarCarrito } from '../../features/carrito/almacenamiento'
-import { ProductosPage } from '../../features/productos/ProductosPage'
 import { crearQueryClient } from '../../lib/queryClient'
 import type { Rol } from '../../types/usuario'
 import { inicioPorRol, MENU_POR_ROL, rolesConAcceso, SECCIONES } from '../navegacion'
@@ -201,8 +200,12 @@ describe('proteccion de rutas por rol', () => {
     }
   })
 
-  it('Productos tiene su pantalla (ya no es un placeholder)', () => {
-    expect(SECCIONES.productos.Pagina).toBe(ProductosPage)
+  it('Productos tiene su pantalla (ya no es un placeholder)', async () => {
+    renderComo('ADMIN', SECCIONES.productos.ruta)
+
+    // La pantalla se carga diferida: primero el aviso de carga, después la pantalla real.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Productos' })).toBeInTheDocument()
+    expect(screen.queryByText(/próximamente/i)).not.toBeInTheDocument()
   })
 
   it.each<Rol>(['ADMIN', 'OPERADOR'])(

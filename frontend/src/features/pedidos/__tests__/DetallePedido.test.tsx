@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { Pedido } from '../../../types/pedido'
+import { esperarSinViolaciones } from '../../../test/axe'
 import { DetallePedido } from '../DetallePedido'
 import { PEDIDO } from './datos'
 
@@ -134,5 +135,15 @@ describe('DetallePedido', () => {
 
     rerender(<DetallePedido pedido={{ ...PEDIDO, observaciones: 'Dejar en la puerta' }} />)
     expect(screen.getByText('Dejar en la puerta')).toBeInTheDocument()
+  })
+})
+
+describe('accesibilidad del detalle (axe-core)', () => {
+  it.each([
+    ['confirmado, modificable', PEDIDO],
+    ['entregado, con historial', ENTREGADO],
+  ])('%s', async (_, pedido) => {
+    render(<DetallePedido pedido={pedido} mostrarComercio />)
+    await esperarSinViolaciones()
   })
 })

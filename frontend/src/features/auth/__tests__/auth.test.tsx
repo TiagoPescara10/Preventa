@@ -10,6 +10,7 @@ import * as authApi from '../../../api/auth'
 import { MENSAJES } from '../../../lib/errores'
 import { crearQueryClient } from '../../../lib/queryClient'
 import { rutas } from '../../../routes/router'
+import { esperarSinViolaciones } from '../../../test/axe'
 import type { Rol, Usuario } from '../../../types/usuario'
 import { AuthProvider } from '../AuthProvider'
 
@@ -292,5 +293,27 @@ describe('logout y sesion expirada', () => {
     expect(toast.warning).toHaveBeenCalledWith(MENSAJES.noAutenticado, expect.anything())
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
     expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument()
+  })
+})
+
+describe('accesibilidad del login (axe-core)', () => {
+  beforeEach(sinSesion)
+
+  it('sin violaciones vacío, con errores de validación y con credenciales incorrectas', async () => {
+    renderApp()
+    await screen.findByRole('button', { name: 'Ingresar' })
+    await esperarSinViolaciones()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }))
+    await screen.findByText('Ingresá un email válido')
+    await esperarSinViolaciones()
+
+    api.login.mockRejectedValue(errorHttp(401, { detail: 'Email o contraseña incorrectos.' }))
+    await user.type(screen.getByLabelText('Email'), 'ana@example.com')
+    await user.type(screen.getByLabelText('Contraseña'), 'incorrecta')
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }))
+    await screen.findByRole('alert')
+    await esperarSinViolaciones()
   })
 })

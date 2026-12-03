@@ -177,9 +177,7 @@ describe('Pedidos de la distribuidora', () => {
     const { user, url } = renderPedidos()
     await tabla()
 
-    await user.click(
-      screen.getByRole('button', { name: 'Ver solo los pedidos de Almacén Doña Rosa' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Ver sus pedidos: Almacén Doña Rosa' }))
 
     expect(url().get('cliente')).toBe('5')
     expect(await screen.findByText('Comercio: Almacén Doña Rosa')).toBeVisible()
