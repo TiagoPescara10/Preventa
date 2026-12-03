@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { Button } from '../../components/ui/Button'
-import { estiloControl } from '../../components/ui/estilos'
+import {
+  estiloControl,
+  estiloSeleccionado,
+  filaChips,
+  focoMarino,
+} from '../../components/ui/estilos'
 import { Spinner } from '../../components/ui/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useDebounce } from '../../hooks/useDebounce'
@@ -14,7 +19,7 @@ import { TarjetaProducto } from './TarjetaProducto'
 
 const chip =
   'shrink-0 min-h-11 sm:min-h-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
-  'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none'
+  focoMarino
 
 function ChipsCategorias({
   lista,
@@ -35,7 +40,7 @@ function ChipsCategorias({
       role="group"
       aria-label="Categorías"
       // En el celular los chips se deslizan de costado; en pantallas grandes, se acomodan.
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+      className={filaChips}
     >
       {[{ id: null, nombre: 'Todas' }, ...opciones].map((c) => {
         const activa = categoria === c.id
@@ -47,7 +52,7 @@ function ChipsCategorias({
             onClick={() => onCambiar(c.id)}
             className={`${chip} ${
               activa
-                ? 'bg-slate-900 text-white ring-slate-900'
+                ? `${estiloSeleccionado} ring-marca-marino`
                 : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
             }`}
           >

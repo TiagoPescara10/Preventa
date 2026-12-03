@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { DialogoConfirmacion } from '../../components/ui/DialogoConfirmacion'
 import { Paginacion } from '../../components/ui/Paginacion'
 import { Spinner } from '../../components/ui/Spinner'
+import { estiloSeleccionado, focoSobreMarino } from '../../components/ui/estilos'
 import { usePaginaSegunFiltros } from '../../hooks/usePaginaSegunFiltros'
 import { traducirError } from '../../lib/errores'
 import { formatearMoneda } from '../../lib/format'
@@ -193,7 +194,7 @@ export function TablaPanel({ fecha, zona, estado }: Props) {
         <div
           role="region"
           aria-label="Acciones en lote"
-          className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 p-3 text-white"
+          className={`flex flex-wrap items-center gap-2 rounded-lg p-3 ${estiloSeleccionado}`}
         >
           <p className="mr-auto text-sm font-medium" aria-live="polite">
             {plural(seleccionados.length, 'seleccionado', 'seleccionados')}
@@ -202,6 +203,7 @@ export function TablaPanel({ fecha, zona, estado }: Props) {
             <Button
               key={paso.estado}
               variante="secundario"
+              sobreFondoOscuro
               className="px-3 py-1.5"
               onClick={() => setConfirmando(paso)}
             >
@@ -211,7 +213,7 @@ export function TablaPanel({ fecha, zona, estado }: Props) {
           {/* Botón propio: las clases del secundario (fondo blanco) le ganan a las de acá. */}
           <button
             type="button"
-            className="min-h-11 rounded-md px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/40 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:min-h-0"
+            className={`min-h-11 rounded-md px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/60 hover:bg-white/10 sm:min-h-0 ${focoSobreMarino}`}
             onClick={() => setSeleccion(new Set())}
           >
             Quitar selección

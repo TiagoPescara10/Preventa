@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { Button } from '../../components/ui/Button'
-import { estiloControl } from '../../components/ui/estilos'
+import { estiloControl, estiloPrimario, estiloSeleccionado } from '../../components/ui/estilos'
 import { Paginacion } from '../../components/ui/Paginacion'
 import { Spinner } from '../../components/ui/Spinner'
 import { useDebounce } from '../../hooks/useDebounce'
@@ -18,10 +18,8 @@ import { useTablaPedidos } from './queries'
 const TAMANIO_PAGINA = 20
 
 const enlaceBoton =
-  'inline-flex min-h-11 sm:min-h-0 w-full items-center justify-center rounded-md bg-slate-900 px-4 py-2.5 ' +
-  'text-sm ' +
-  'font-medium text-white hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-slate-900 ' +
-  'focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto'
+  'inline-flex min-h-11 sm:min-h-0 w-full items-center justify-center rounded-md px-4 py-2.5 ' +
+  `text-sm font-medium sm:w-auto ${estiloPrimario}`
 
 const etiqueta = 'mb-1 block text-sm font-medium text-slate-800'
 
@@ -32,7 +30,9 @@ function ChipComercio({ id, onQuitar }: { id: number; onQuitar: () => void }) {
   const cliente = useCliente(id)
   const nombre = cliente.data?.nombre_fantasia ?? `Comercio ${id}`
   return (
-    <p className="inline-flex items-center gap-2 rounded-full bg-slate-900 py-1 pr-1 pl-3 text-sm text-white">
+    <p
+      className={`inline-flex items-center gap-2 rounded-full py-1 pr-1 pl-3 text-sm ${estiloSeleccionado}`}
+    >
       Comercio: {nombre}
       <button
         type="button"

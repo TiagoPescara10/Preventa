@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { type Location, Navigate, useLocation } from 'react-router'
 
+import logoPreventa from '../../assets/marca/preventa-logo.svg'
 import { Button } from '../../components/ui/Button'
 import { PantallaCarga } from '../../components/ui/PantallaCarga'
 import { Spinner } from '../../components/ui/Spinner'
@@ -62,77 +63,107 @@ export function LoginPage() {
   const onSubmit = handleSubmit((datos) => mutacion.mutate(datos))
 
   return (
-    <main className="flex min-h-dvh items-start justify-center bg-slate-50 px-4 py-10 sm:items-center">
-      <section
-        aria-labelledby="titulo-login"
-        className="w-full max-w-sm rounded-lg bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8"
-      >
-        <h1 id="titulo-login" className="text-2xl font-semibold text-slate-900">
-          Iniciar sesión
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">Ingresá con tu email y contraseña.</p>
+    // Celular y tablet: logo y textos arriba, el formulario abajo. Escritorio (lg): dos
+    // columnas, la marca a la izquierda y el formulario a la derecha. En el DOM la marca va
+    // primero, así el lector de pantalla y el orden en celular empiezan por qué es Preventa.
+    <main className="min-h-dvh bg-slate-50 lg:grid lg:grid-cols-2 lg:grid-rows-[1fr_auto]">
+      <header className="px-4 pt-8 text-center sm:pt-12 lg:col-start-1 lg:row-start-1 lg:flex lg:items-center lg:justify-center lg:border-r lg:border-slate-200 lg:bg-white lg:px-12 lg:pt-12">
+        <div className="mx-auto max-w-sm lg:max-w-md">
+          {/* width y height reservan el lugar mientras carga (sin saltos de diseño). */}
+          <img
+            src={logoPreventa}
+            alt="Preventa"
+            width={193}
+            height={161}
+            className="mx-auto h-auto w-40 sm:w-52 lg:w-72"
+          />
+          <h1 className="text-marca-marino mt-6 text-xl font-semibold text-balance sm:text-2xl lg:mt-10 lg:text-3xl">
+            Los pedidos de tu almacén, directo a la distribuidora
+          </h1>
+          <p className="mt-2 text-sm text-pretty text-slate-600 sm:text-base lg:mt-4 lg:text-lg">
+            Elegí los productos con los precios de tu lista y confirmá el pedido antes del horario
+            de corte para recibirlo en el próximo reparto.
+          </p>
+        </div>
+      </header>
 
-        <form noValidate onSubmit={onSubmit} className="mt-6 space-y-4" aria-busy={enviando}>
-          <div>
-            <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-800">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              inputMode="email"
-              aria-invalid={errors.email ? true : undefined}
-              aria-describedby={errors.email ? 'email-error' : undefined}
-              className={estiloInput}
-              {...register('email')}
-            />
-            {errors.email && (
-              <p id="email-error" className="mt-1 text-sm text-red-700">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
+      <div className="px-4 py-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:items-center lg:justify-center lg:px-12">
+        <section
+          aria-labelledby="titulo-login"
+          className="border-marca-dorado mx-auto w-full max-w-sm rounded-lg border-t-2 bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8"
+        >
+          <h2 id="titulo-login" className="text-lg font-semibold text-slate-900">
+            Iniciar sesión
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">Ingresá con tu email y contraseña.</p>
 
-          <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-800">
-              Contraseña
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              aria-invalid={errors.password ? true : undefined}
-              aria-describedby={errors.password ? 'password-error' : undefined}
-              className={estiloInput}
-              {...register('password')}
-            />
-            {errors.password && (
-              <p id="password-error" className="mt-1 text-sm text-red-700">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
+          <form noValidate onSubmit={onSubmit} className="mt-6 space-y-4" aria-busy={enviando}>
+            <div>
+              <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-800">
+                Email
+              </label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? 'email-error' : undefined}
+                className={estiloInput}
+                {...register('email')}
+              />
+              {errors.email && (
+                <p id="email-error" className="mt-1 text-sm text-red-700">
+                  {errors.email.message}
+                </p>
+              )}
+            </div>
 
-          <Button
-            type="submit"
-            disabled={enviando}
-            className="flex w-full items-center justify-center gap-2 py-2.5"
-          >
-            {enviando && <Spinner />}
-            {enviando ? 'Ingresando…' : 'Ingresar'}
-          </Button>
+            <div>
+              <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-800">
+                Contraseña
+              </label>
+              <input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? 'password-error' : undefined}
+                className={estiloInput}
+                {...register('password')}
+              />
+              {errors.password && (
+                <p id="password-error" className="mt-1 text-sm text-red-700">
+                  {errors.password.message}
+                </p>
+              )}
+            </div>
 
-          {mutacion.isError && (
-            <p
-              role="alert"
-              className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200"
+            <Button
+              type="submit"
+              disabled={enviando}
+              className="flex w-full items-center justify-center gap-2 py-2.5"
             >
-              {mensajeDeError(mutacion.error)}
-            </p>
-          )}
-        </form>
-      </section>
+              {enviando && <Spinner />}
+              {enviando ? 'Ingresando…' : 'Ingresar'}
+            </Button>
+
+            {mutacion.isError && (
+              <p
+                role="alert"
+                className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200"
+              >
+                {mensajeDeError(mutacion.error)}
+              </p>
+            )}
+          </form>
+        </section>
+      </div>
+
+      {/* En escritorio queda al pie de la columna de la marca. */}
+      <footer className="px-4 pb-8 text-center text-xs text-slate-600 lg:col-start-1 lg:row-start-2 lg:border-r lg:border-slate-200 lg:bg-white lg:pb-10">
+        Un producto de <span className="font-semibold">PB DevHouse</span>
+      </footer>
     </main>
   )
 }

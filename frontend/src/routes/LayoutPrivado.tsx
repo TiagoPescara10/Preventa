@@ -1,6 +1,9 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 
+import iconoPreventa from '../assets/marca/preventa-icono.svg'
+import { estiloSeleccionado, focoMarino } from '../components/ui/estilos'
+import logoHorizontal from '../assets/marca/preventa-logo-horizontal.svg'
 import { BotonCerrarSesion } from '../features/auth/BotonCerrarSesion'
 import { IndicadorCarrito } from '../features/carrito/IndicadorCarrito'
 import { Spinner } from '../components/ui/Spinner'
@@ -14,8 +17,8 @@ const ID_MENU_MOVIL = 'menu-movil'
 function claseItem({ isActive }: { isActive: boolean }) {
   return [
     'block rounded-md px-3 py-2 text-sm font-medium',
-    'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none',
-    isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100',
+    focoMarino,
+    isActive ? estiloSeleccionado : 'text-slate-700 hover:bg-slate-100',
   ].join(' ')
 }
 
@@ -119,7 +122,9 @@ export function LayoutPrivado() {
             </nav>
           )}
 
-          <span className="text-lg font-semibold text-slate-900">Preventa</span>
+          {/* En celular solo el ícono, para dejar lugar al carrito y al botón de salir. */}
+          <img src={iconoPreventa} alt="Preventa" className="size-9 sm:hidden" />
+          <img src={logoHorizontal} alt="Preventa" className="hidden h-8 w-auto sm:block" />
 
           <div className="ml-auto flex items-center gap-3">
             <p className="hidden max-w-xs text-right text-sm leading-tight sm:block">

@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router'
 
 import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Spinner'
+import { estiloPrimario } from '../../components/ui/estilos'
 import { traducirError } from '../../lib/errores'
 import { formatearFecha, formatearFechaHora, formatearMoneda } from '../../lib/format'
 import type { Pedido, Perspectiva } from '../../types/pedido'
@@ -10,8 +11,8 @@ import type { EstadoConfirmacion } from '../carrito/ArmadoPedido'
 import { usePedido } from './queries'
 
 const enlacePrimario =
-  'inline-flex w-full items-center justify-center rounded-md bg-slate-900 px-4 py-3 ' +
-  'text-sm font-medium text-white hover:bg-slate-700 sm:w-auto'
+  'inline-flex w-full items-center justify-center rounded-md px-4 py-3 ' +
+  `text-sm font-medium sm:w-auto ${estiloPrimario}`
 const enlaceSecundario =
   'inline-flex w-full items-center justify-center rounded-md bg-white px-4 py-3 text-sm ' +
   'font-medium text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50 sm:w-auto'
