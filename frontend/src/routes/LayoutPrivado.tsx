@@ -95,8 +95,9 @@ export function LayoutPrivado() {
 
   return (
     <div className="min-h-dvh bg-slate-50 print:min-h-0 print:bg-white">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white print:hidden">
-        <div className="relative flex items-center gap-3 px-4 py-3 sm:px-6">
+      {/* En escritorio, alto fijo: el menú lateral se ubica justo debajo (ver más abajo). */}
+      <header className="md:h-encabezado sticky top-0 z-10 border-b border-slate-200 bg-white print:hidden">
+        <div className="relative flex items-center gap-3 px-4 py-3 sm:px-6 md:h-full md:py-0">
           <button
             ref={botonMenuRef}
             type="button"
@@ -138,9 +139,15 @@ export function LayoutPrivado() {
       </header>
 
       <div className="md:flex">
+        {/*
+          En escritorio el menú queda fijo al scrollear: sticky justo debajo del encabezado
+          (también sticky, con el alto --spacing-encabezado) y con el alto de pantalla que
+          queda libre. Scrollea la página, con la barra del navegador, y no el menú; si el
+          menú es más alto que la pantalla, tiene su propia barra. En celular no se muestra.
+        */}
         <nav
           aria-label="Menú principal"
-          className="hidden w-56 shrink-0 border-r border-slate-200 bg-white p-3 md:block md:min-h-[calc(100dvh-4rem)] print:hidden"
+          className="md:top-encabezado hidden w-56 shrink-0 border-r border-slate-200 bg-white p-3 md:sticky md:block md:h-[calc(100dvh-var(--spacing-encabezado))] md:self-start md:overflow-y-auto print:hidden"
         >
           <Menu rol={usuario.rol} />
         </nav>
