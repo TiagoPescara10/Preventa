@@ -126,6 +126,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login_ip": "20/min",
         "login_email": "10/hour",
+        # Chequeo de la base (core/throttles.py): UptimeRobot lo llama cada 5 minutos.
+        "health_db_ip": "6/min",
+        "health_db_total": "30/min",
     },
 }
 
@@ -240,5 +243,7 @@ LOGGING = {
     "loggers": {
         "django.request": {"handlers": ["consola"], "level": "ERROR", "propagate": False},
         "django.security": {"handlers": ["consola"], "level": "WARNING", "propagate": False},
+        # Errores de la propia API, por ejemplo el chequeo de la base que falla.
+        "core": {"handlers": ["consola"], "level": "WARNING", "propagate": False},
     },
 }

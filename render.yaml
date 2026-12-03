@@ -1,0 +1,42 @@
+# Blueprint de Render: la API de Preventa. Ver docs/deploy.md.
+#
+# Sin secretos: las variables con `sync: false` se cargan a mano en el dashboard de
+# Render al crear el Blueprint, y SECRET_KEY la genera Render.
+services:
+  - type: web
+    name: preventa-api
+    runtime: python
+    plan: free
+    # La misma región que la base en Supabase (East US / North Virginia): cada pedido
+    # hace varias consultas, y entre regiones cada una suma latencia.
+    region: virginia
+    rootDir: backend
+    buildCommand: bash build.sh
+    startCommand: gunicorn config.wsgi
+    # Liviano y sin tocar la base: si la base tarda, Render no reinicia la API.
+    healthCheckPath: /api/v1/health/
+    autoDeployTrigger: commit
+    envVars:
+      # Versión completa (x.y.z): Render no acepta solo 3.12 en esta variable.
+      - key: PYTHON_VERSION
+        value: 3.12.16
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      - key: SECRET_KEY
+        generateValue: true
+      # Cadena del Session pooler de Supabase (puerto 5432), con la contraseña de la base.
+      - key: DATABASE_URL
+        sync: false
+      # URL del frontend en Vercel, con https:// y sin barra final.
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      # Vacía: con el proxy de Vercel no hay pedidos entre orígenes.
+      - key: CORS_ALLOWED_ORIGINS
+        value: ""
+      # Vercel y Render: los proxies delante de gunicorn (límite de intentos por IP).
+      - key: NUM_PROXIES
+        value: "2"
+      - key: JWT_REFRESH_COOKIE_SAMESITE
+        value: Lax
+      - key: WEB_CONCURRENCY
+        value: "2"

@@ -34,7 +34,8 @@ DEMO_PASSWORD='<contraseña de la demo>' python manage.py seed_demo
   DEMO_PASSWORD='<contraseña>' python manage.py seed_demo --reset --forzar
   ```
 
-En el deploy se corre una vez, después de `migrate` (ver [deploy.md](deploy.md)).
+En el deploy se corre una vez, desde tu máquina y contra la base de producción, porque el
+plan gratis de Render no tiene Shell (ver [deploy.md](deploy.md#5-datos-de-demostración-seed_demo)).
 
 ## Usuarios demo
 

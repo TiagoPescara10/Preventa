@@ -24,6 +24,8 @@ coverage/
 .env
 .env.*
 !.env.example
+# Configuración del build de producción del frontend, sin secretos.
+!frontend/.env.production
 
 # Editor y sistema
 .vscode/*

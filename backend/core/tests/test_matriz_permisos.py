@@ -448,7 +448,7 @@ MATRIZ = [
 ]
 
 # Rutas que a propósito no requieren autenticación.
-PUBLICAS = {"health", "auth-login", "auth-refresh", "auth-logout"}
+PUBLICAS = {"health", "health-db", "auth-login", "auth-refresh", "auth-logout"}
 
 
 CASOS = [

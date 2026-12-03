@@ -98,7 +98,12 @@ def test_api_solo_json_throttling_compartido_y_proxies(prod):
         "rest_framework.renderers.JSONRenderer"
     ]
     assert prod["REST_FRAMEWORK"]["NUM_PROXIES"] == 2
-    assert set(prod["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]) == {"login_ip", "login_email"}
+    assert set(prod["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]) == {
+        "login_ip",
+        "login_email",
+        "health_db_ip",
+        "health_db_total",
+    }
     assert prod["CACHES"]["default"]["BACKEND"].endswith("DatabaseCache")
 
 
@@ -132,3 +137,66 @@ def test_check_deploy_no_marca_advertencias():
     )
     assert resultado.returncode == 0, resultado.stdout + resultado.stderr
     assert "no issues" in resultado.stdout
+
+
+# --- Deploy en Render y Supabase (issue #99) ---------------------------------------------
+
+SUPABASE = "postgresql://postgres.abcdefghij:clave@aws-0-us-east-1.pooler.supabase.com"
+
+
+def test_la_base_exige_ssl(prod):
+    assert prod["DATABASES"]["default"]["OPTIONS"]["sslmode"] == "require"
+
+
+@pytest.mark.parametrize("pedido", ["disable", "allow", "prefer"])
+def test_la_base_exige_ssl_aunque_la_url_pida_menos(pedido):
+    resultado = cargar(DATABASE_URL=f"{SUPABASE}:5432/postgres?sslmode={pedido}")
+    assert resultado.returncode == 0, resultado.stderr
+    assert json.loads(resultado.stdout)["DATABASES"]["default"]["OPTIONS"]["sslmode"] == "require"
+
+
+def test_la_base_respeta_un_ssl_mas_estricto():
+    resultado = cargar(DATABASE_URL=f"{SUPABASE}:5432/postgres?sslmode=verify-full")
+    assert resultado.returncode == 0, resultado.stderr
+    opciones = json.loads(resultado.stdout)["DATABASES"]["default"]["OPTIONS"]
+    assert opciones["sslmode"] == "verify-full"
+
+
+def test_la_base_toma_la_cadena_del_session_pooler_de_supabase():
+    resultado = cargar(DATABASE_URL=f"{SUPABASE}:5432/postgres")
+    assert resultado.returncode == 0, resultado.stderr
+    base = json.loads(resultado.stdout)["DATABASES"]["default"]
+    assert base["HOST"] == "aws-0-us-east-1.pooler.supabase.com"
+    assert base["USER"] == "postgres.abcdefghij"
+    assert str(base["PORT"]) == "5432"
+    assert base["CONN_MAX_AGE"] == 60
+    assert base["CONN_HEALTH_CHECKS"] is True
+
+
+def test_el_pooler_en_modo_transaccion_no_arranca():
+    """El puerto 6543 no admite los prepared statements de psycopg: fallaría al rato,
+    con la API ya publicada."""
+    resultado = cargar(DATABASE_URL=f"{SUPABASE}:6543/postgres")
+    assert resultado.returncode != 0
+    assert "Session pooler" in resultado.stderr
+
+
+def test_el_host_de_render_se_agrega_solo():
+    resultado = cargar(ALLOWED_HOSTS="", RENDER_EXTERNAL_HOSTNAME="preventa-api.onrender.com")
+    assert resultado.returncode == 0, resultado.stderr
+    assert json.loads(resultado.stdout)["ALLOWED_HOSTS"] == ["preventa-api.onrender.com"]
+
+
+def test_el_host_de_render_se_suma_a_los_de_allowed_hosts():
+    resultado = cargar(RENDER_EXTERNAL_HOSTNAME="preventa-api.onrender.com")
+    assert resultado.returncode == 0, resultado.stderr
+    assert json.loads(resultado.stdout)["ALLOWED_HOSTS"] == [API, "preventa-api.onrender.com"]
+
+
+def test_whitenoise_sirve_los_estaticos_despues_de_security_middleware(prod):
+    middleware = prod["MIDDLEWARE"]
+    seguridad = middleware.index("django.middleware.security.SecurityMiddleware")
+    assert middleware[seguridad + 1] == "whitenoise.middleware.WhiteNoiseMiddleware"
+    assert prod["STORAGES"]["staticfiles"]["BACKEND"] == (
+        "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    )
