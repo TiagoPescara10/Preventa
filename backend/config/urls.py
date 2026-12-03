@@ -8,10 +8,11 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
-from core.views import health
+from core.views import HealthDb, health
 
 api_v1 = [
     path("health/", health, name="health"),
+    path("health/db/", HealthDb.as_view(), name="health-db"),
     path("auth/", include("apps.usuarios.urls")),
     path("usuarios/", include("apps.usuarios.urls_gestion")),
     path("clientes/", include("apps.clientes.urls")),
