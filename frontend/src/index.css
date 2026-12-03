@@ -11,6 +11,13 @@
   --color-marca-marino-hover: #234a80;
   --color-marca-petroleo: #1a6f87;
   --color-marca-dorado: #b08f4f;
+
+  /*
+   * Alto del encabezado de las pantallas con sesión, borde incluido. En escritorio el
+   * encabezado lo usa fijo y el menú lateral queda sticky justo debajo, con el resto de
+   * la pantalla: un solo valor para que no se desfasen (LayoutPrivado.tsx).
+   */
+  --spacing-encabezado: 4.5rem;
 }
 
 /*
