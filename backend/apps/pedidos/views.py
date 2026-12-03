@@ -20,8 +20,10 @@ from .serializers import (
     CambiarEstadoMasivoSerializer,
     CambiarEstadoSerializer,
     CancelarPedidoSerializer,
+    ConsolidadoSerializer,
     CrearPedidoDocSerializer,
     CrearPedidoSerializer,
+    FechaZonaFiltroSerializer,
     ModificarPedidoSerializer,
     PanelFiltroSerializer,
     PanelSerializer,
@@ -66,7 +68,8 @@ from .serializers import (
 )
 class PedidoViewSet(viewsets.GenericViewSet):
     """Pedidos: listado y detalle (HU-10), alta (HU-09 y HU-11), cambio de estado (HU-13),
-    modificación y cancelación (HU-12 y HU-14) y panel del día (HU-15, ADMIN y OPERADOR).
+    modificación y cancelación (HU-12 y HU-14), panel del día (HU-15) y consolidado de
+    armado (HU-16); los dos últimos, solo ADMIN y OPERADOR.
 
     Ver: los tres roles; el CLIENTE solo los de su comercio (RN-12). Crear: los tres
     roles; el CLIENTE para su comercio, ADMIN y OPERADOR a nombre de un comercio.
@@ -171,11 +174,45 @@ class PedidoViewSet(viewsets.GenericViewSet):
         filtros = PanelFiltroSerializer(data=request.query_params.dict())
         filtros.is_valid(raise_exception=True)
         f = filtros.validated_data
-        fecha = f.get("fecha") or selectors.fecha_del_panel(timezone.now(), f.get("zona"))
+        fecha = self._fecha_o_proximo_reparto(f)
         panel = selectors.panel_de_pedidos(
             fecha=fecha, zona_id=f.get("zona"), estado=f.get("estado")
         )
         return Response(PanelSerializer(panel).data)
+
+    @extend_schema(
+        parameters=[FechaZonaFiltroSerializer],
+        responses=ConsolidadoSerializer,
+        description=(
+            "Consolidado de armado (HU-16, RN-13), solo ADMIN y OPERADOR. Para una fecha de "
+            "entrega (por defecto, el próximo reparto, igual que el panel), la suma de las "
+            "cantidades de cada producto de los pedidos CONFIRMADO y EN_PREPARACION, en una "
+            "hoja por zona: con `zona`, esa sola (aunque esté vacía); sin zona, una por cada "
+            "zona con pedidos. Las filas van por categoría y nombre, como se recorre el "
+            "depósito. Incluye la cantidad de pedidos y el total de bultos por hoja y en total."
+        ),
+    )
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="consolidado",
+        permission_classes=[IsAdmin | IsOperador],
+        pagination_class=None,
+    )
+    def consolidado(self, request):
+        filtros = FechaZonaFiltroSerializer(data=request.query_params.dict())
+        filtros.is_valid(raise_exception=True)
+        f = filtros.validated_data
+        consolidado = selectors.consolidado_de_armado(
+            fecha=self._fecha_o_proximo_reparto(f), zona_id=f.get("zona")
+        )
+        return Response(ConsolidadoSerializer(consolidado).data)
+
+    def _fecha_o_proximo_reparto(self, filtros):
+        """La fecha pedida o, si no se mandó, el próximo reparto (panel y consolidado)."""
+        return filtros.get("fecha") or selectors.fecha_del_panel(
+            timezone.now(), filtros.get("zona")
+        )
 
     @extend_schema(
         request=CambiarEstadoSerializer,
