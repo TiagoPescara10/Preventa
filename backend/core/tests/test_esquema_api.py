@@ -145,6 +145,7 @@ def test_login_refresh_logout_y_health_no_piden_token(esquema):
     for ruta in ("/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/"):
         assert "security" not in esquema["paths"][ruta]["post"], ruta
     assert "security" not in esquema["paths"]["/api/v1/health/"]["get"]
+    assert "security" not in esquema["paths"]["/api/v1/health/db/"]["get"]
 
 
 @pytest.mark.django_db

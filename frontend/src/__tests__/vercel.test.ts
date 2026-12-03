@@ -1,3 +1,8 @@
+/// <reference types="node" />
+// Este test lee archivos de configuración del build, así que usa las APIs de Node.
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { parseEnv } from 'node:util'
 import { describe, expect, it } from 'vitest'
 
 import vercel from '../../vercel.json'
@@ -36,6 +41,23 @@ describe('vercel.json', () => {
       destination: expect.stringMatching(/^https:\/\/[^/]+\/api\/:path\*$/),
     })
     expect(spa).toEqual({ source: '/(.*)', destination: '/index.html' })
+  })
+
+  it('el proxy apunta a un servicio de Render, sin barra final ni ruta de más', () => {
+    // La URL de Render se carga a mano (Vercel no admite variables en los rewrites): ver
+    // docs/deploy.md. Este test frena un pegado con barra final, sin https o sin /api.
+    const destino = new URL(config.rewrites[0]!.destination.replace(':path*', 'x'))
+    expect(destino.protocol).toBe('https:')
+    expect(destino.hostname).toMatch(/^[a-z0-9-]+\.onrender\.com$/)
+    expect(destino.pathname).toBe('/api/x')
+  })
+
+  it('el build de producción llama a la API por el proxy, en el mismo origen', () => {
+    // .env.production lo lee `npm run build` (Vercel) y le gana a un .env.local. Una URL
+    // absoluta saltearía el proxy: la cookie del refresh dejaría de ser del mismo sitio y
+    // la CSP la bloquearía.
+    const env = parseEnv(readFileSync(resolve(process.cwd(), '.env.production'), 'utf8'))
+    expect(env.VITE_API_URL).toBe('/api/v1')
   })
 
   it('la CSP solo permite recursos y conexiones del propio origen', () => {
