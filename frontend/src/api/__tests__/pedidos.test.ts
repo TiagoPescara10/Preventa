@@ -6,8 +6,10 @@ import { errorHttp } from '../../features/pedidos/__tests__/datos'
 import {
   cambiarEstado,
   cambiarEstadoMasivo,
+  cancelarPedido,
   crearPedido,
   listarPedidos,
+  modificarItems,
   obtenerPanel,
   obtenerPedido,
   obtenerProximaEntrega,
@@ -63,6 +65,30 @@ describe('api de pedidos', () => {
 
     expect(adapter.mock.calls[0]![0].params).toEqual({ estado: 'ENTREGADO', page: 2 })
     expect(adapter.mock.calls[1]![0].params).toEqual({})
+  })
+
+  it('modificarItems reemplaza los ítems con PUT /items/ (sin precios)', async () => {
+    const adapter = simularServidor({ id: 7 })
+
+    await modificarItems(7, [{ producto: 3, cantidad: 5 }])
+
+    const config = adapter.mock.calls[0]![0]
+    expect(config.method).toBe('put')
+    expect(config.url).toBe('/pedidos/7/items/')
+    expect(JSON.parse(config.data as string)).toEqual({ items: [{ producto: 3, cantidad: 5 }] })
+  })
+
+  it('cancelarPedido manda el motivo (vacío si no hay)', async () => {
+    const adapter = simularServidor({ id: 7 })
+
+    await cancelarPedido(7, 'Cerró el local')
+    await cancelarPedido(7)
+
+    const [conMotivo, sinMotivo] = adapter.mock.calls.map(([config]) => config)
+    expect(conMotivo!.method).toBe('post')
+    expect(conMotivo!.url).toBe('/pedidos/7/cancelar/')
+    expect(JSON.parse(conMotivo!.data as string)).toEqual({ motivo: 'Cerró el local' })
+    expect(JSON.parse(sinMotivo!.data as string)).toEqual({ motivo: '' })
   })
 
   it('obtenerPedido pide el detalle por id', async () => {
