@@ -150,3 +150,34 @@ export interface PedidoQueNoPuedeCambiar {
   estado_actual: EstadoPedido
   permitidos: EstadoPedido[]
 }
+
+/** Un producto a armar: la suma de sus bultos en los pedidos de la hoja (RN-13). */
+export interface FilaConsolidado {
+  producto: number
+  codigo: string
+  nombre: string
+  presentacion: string
+  categoria: string
+  bultos: number
+}
+
+/** La hoja de una zona para imprimir. Filas ordenadas por categoría y nombre. */
+export interface HojaConsolidado {
+  zona: { id: number; nombre: string }
+  cantidad_pedidos: number
+  total_bultos: number
+  filas: FilaConsolidado[]
+}
+
+/**
+ * GET /pedidos/consolidado/ (HU-16): pedidos CONFIRMADO y EN_PREPARACION de una fecha.
+ * Con zona, una sola hoja aunque esté vacía; sin zona, una por zona con pedidos.
+ */
+export interface Consolidado {
+  /** YYYY-MM-DD: la pedida o, si no se mandó, el próximo reparto. */
+  fecha: string
+  zona: number | null
+  cantidad_pedidos: number
+  total_bultos: number
+  zonas: HojaConsolidado[]
+}

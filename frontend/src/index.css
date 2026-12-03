@@ -1,1 +1,41 @@
 @import 'tailwindcss';
+
+/*
+ * Impresión (A4). El layout oculta menú y encabezado con print:hidden; acá van las reglas
+ * de página y las del consolidado de armado (HU-16).
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 12mm 16mm;
+  }
+
+  /* Los avisos (sonner) no van al papel. */
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+
+  /* Cada zona empieza en una hoja nueva. */
+  .hoja-consolidado + .hoja-consolidado {
+    break-before: page;
+  }
+
+  /* El encabezado de la tabla se repite en cada página y ninguna fila se corta. */
+  .hoja-consolidado thead {
+    display: table-header-group;
+  }
+
+  .hoja-consolidado tr {
+    break-inside: avoid;
+  }
+
+  /* Que el nombre de una categoría no quede solo al pie de una página. */
+  .hoja-consolidado .fila-categoria {
+    break-after: avoid;
+  }
+
+  /* Colores de fondo (las filas de categoría) también en papel. */
+  .hoja-consolidado {
+    print-color-adjust: exact;
+  }
+}

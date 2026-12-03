@@ -90,8 +90,8 @@ export function LayoutPrivado() {
     : ETIQUETA_ROL[usuario.rol]
 
   return (
-    <div className="min-h-dvh bg-slate-50">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
+    <div className="min-h-dvh bg-slate-50 print:min-h-0 print:bg-white">
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white print:hidden">
         <div className="relative flex items-center gap-3 px-4 py-3 sm:px-6">
           <button
             ref={botonMenuRef}
@@ -134,7 +134,7 @@ export function LayoutPrivado() {
       <div className="md:flex">
         <nav
           aria-label="Menú principal"
-          className="hidden w-56 shrink-0 border-r border-slate-200 bg-white p-3 md:block md:min-h-[calc(100dvh-4rem)]"
+          className="hidden w-56 shrink-0 border-r border-slate-200 bg-white p-3 md:block md:min-h-[calc(100dvh-4rem)] print:hidden"
         >
           <Menu rol={usuario.rol} />
         </nav>
