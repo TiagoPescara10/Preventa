@@ -349,3 +349,55 @@ class ProximaEntregaSerializer(serializers.Serializer):
     zona = serializers.CharField(read_only=True)
     monto_minimo = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     pedido_existente = PedidoExistenteSerializer(read_only=True, allow_null=True)
+
+
+# --- Panel de pedidos del día (HU-15) ----------------------------------------------------
+
+
+class PanelFiltroSerializer(serializers.Serializer):
+    """Query params del panel. Sin `fecha`, la vista usa el próximo reparto."""
+
+    fecha = serializers.DateField(
+        required=False,
+        help_text=(
+            "Fecha de entrega, AAAA-MM-DD. Si no se manda: el próximo día de reparto desde "
+            "hoy (incluido) de la zona elegida o, sin zona, de alguna zona activa."
+        ),
+    )
+    zona = serializers.IntegerField(required=False, min_value=1, help_text="Id de la zona")
+    estado = serializers.ChoiceField(
+        choices=EstadoPedido.choices,
+        required=False,
+        error_messages={"invalid_choice": "El estado «{input}» no existe."},
+        help_text="Filtra cantidad, monto y bultos (no `por_estado`)",
+    )
+
+
+class ClienteSinPedidoSerializer(serializers.ModelSerializer):
+    zona = serializers.CharField(source="zona.nombre")
+
+    class Meta:
+        model = Cliente
+        fields = ["id", "nombre_fantasia", "razon_social", "telefono", "zona"]
+
+
+class PorEstadoSerializer(serializers.Serializer):
+    """Cantidad de pedidos de la fecha y zona en cada estado (todos, con 0 si no hay)."""
+
+    def get_fields(self):
+        return {valor: serializers.IntegerField() for valor in EstadoPedido.values}
+
+
+class PanelSerializer(serializers.Serializer):
+    fecha = serializers.DateField()
+    zona = serializers.IntegerField(allow_null=True)
+    estado = serializers.CharField(allow_null=True)
+    cantidad_pedidos = serializers.IntegerField(help_text="Sin contar CANCELADO ni NO_ENTREGADO")
+    monto_total = serializers.DecimalField(
+        max_digits=14, decimal_places=2, help_text="Sin contar CANCELADO ni NO_ENTREGADO"
+    )
+    bultos = serializers.IntegerField(
+        help_text="Suma de las cantidades de los ítems, sin contar CANCELADO ni NO_ENTREGADO"
+    )
+    por_estado = PorEstadoSerializer()
+    clientes_sin_pedido = ClienteSinPedidoSerializer(many=True)
