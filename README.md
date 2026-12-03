@@ -116,7 +116,7 @@ pre-commit install
 | `DATABASE_URL` | Conexión a PostgreSQL |
 | `CORS_ALLOWED_ORIGINS` | Orígenes del frontend, separados por coma |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes confiables para CSRF |
-| `JWT_REFRESH_COOKIE_SECURE` | `False` solo en desarrollo local (http) |
+| `JWT_REFRESH_COOKIE_SAMESITE` | Opcional. `Lax` por defecto; `None` solo si el front llama a la API entre sitios (exige https). Secure lo decide el entorno: sin Secure en desarrollo, siempre Secure en producción |
 | `DJANGO_SETTINGS_MODULE` | Opcional. `config.settings.dev` por defecto; `config.settings.prod` en Render |
 
 **frontend/.env.local** (ver `frontend/.env.example`)
