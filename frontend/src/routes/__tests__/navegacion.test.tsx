@@ -179,6 +179,25 @@ describe('menu por rol', () => {
     }
   })
 
+  it('en escritorio el menu queda fijo debajo del encabezado y scrollea solo (issue #152)', async () => {
+    // jsdom no calcula el layout: se verifican las clases. El scroll real se probó en Chrome.
+    renderComo('ADMIN', '/zonas')
+
+    const nav = await menuEscritorio()
+    const encabezado = screen.getByRole('banner')
+    // El encabezado tiene alto fijo en escritorio y el menú usa el mismo valor para ubicarse.
+    expect(encabezado).toHaveClass('sticky', 'top-0', 'md:h-encabezado')
+    expect(nav).toHaveClass(
+      'md:sticky',
+      'md:top-encabezado',
+      'md:h-[calc(100dvh-var(--spacing-encabezado))]',
+      'md:overflow-y-auto',
+    )
+    // En celular sigue oculto: ahí se usa el menú desplegable.
+    expect(nav).toHaveClass('hidden', 'md:block')
+    expect(nav).not.toHaveClass('sticky')
+  })
+
   it('navegar desde el menu cambia de pagina y de item activo', async () => {
     const router = renderComo('ADMIN', '/panel')
     const user = userEvent.setup()
