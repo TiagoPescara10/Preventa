@@ -345,6 +345,15 @@ MATRIZ = [
         admin_y_operador_leen(),
         body=lambda ctx: {"fecha": "2025-01-07", "zona": ctx.zona.pk, "estado": "CONFIRMADO"},
     ),
+    # --- Ver consolidado de armado (HU-16, RN-13): Admin y Operador, el Cliente no ---
+    Fila("ver consolidado de armado", "get", "pedido-consolidado", admin_y_operador_leen()),
+    Fila(
+        "ver consolidado de una zona y fecha",
+        "get",
+        "pedido-consolidado",
+        admin_y_operador_leen(),
+        body=lambda ctx: {"fecha": "2025-01-07", "zona": ctx.zona.pk},
+    ),
     # El carrito: próxima entrega, mínimo y pedido existente (HU-09 y HU-11). Admin y
     # Operador mandan ?cliente=; el Cliente siempre la ve para su comercio.
     Fila(
