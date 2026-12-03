@@ -336,6 +336,15 @@ MATRIZ = [
     Fila("ver pedido propio", "get", "pedido-detail", todos_autenticados(), args=_pedido_propio),
     # Un pedido de otro comercio no existe para el Cliente: 404, no 403 (RN-12).
     Fila("ver pedido ajeno", "get", "pedido-detail", esperado(200, 200, 404), args=_pedido_ajeno),
+    # --- Ver panel de pedidos del día (HU-15): Admin y Operador, el Cliente no ---
+    Fila("ver panel de pedidos del día", "get", "pedido-panel", admin_y_operador_leen()),
+    Fila(
+        "ver panel con filtros",
+        "get",
+        "pedido-panel",
+        admin_y_operador_leen(),
+        body=lambda ctx: {"fecha": "2025-01-07", "zona": ctx.zona.pk, "estado": "CONFIRMADO"},
+    ),
     # El carrito: próxima entrega, mínimo y pedido existente (HU-09 y HU-11). Admin y
     # Operador mandan ?cliente=; el Cliente siempre la ve para su comercio.
     Fila(

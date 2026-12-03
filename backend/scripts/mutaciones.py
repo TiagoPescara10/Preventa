@@ -9,6 +9,7 @@ comportamiento).
 Uso, desde backend/ y con Postgres disponible (puerto 5433):
 
     .venv/bin/python scripts/mutaciones.py                    # todos los grupos
+    .venv/bin/python scripts/mutaciones.py panel              # un grupo
     .venv/bin/python scripts/mutaciones.py estados fechas     # algunos grupos
     .venv/bin/python scripts/mutaciones.py -m "RN-11"         # las que tienen el texto en el nombre
     .venv/bin/python scripts/mutaciones.py --listar           # grupos y nombres, sin correr nada
@@ -63,6 +64,7 @@ class Mutacion:
     original: str  # fragmento del código que se reemplaza (tiene que aparecer una sola vez)
     mutado: str
     equivalente: bool = False  # no cambia el comportamiento: ningún test puede detectarla
+    archivo: str | None = None  # si muta otro archivo que el del grupo (relativo a backend/)
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,14 @@ class Grupo:
     archivo: str  # relativo a backend/
     tests: str  # lo que se le pasa a pytest
     mutaciones: list[Mutacion]
+
+    def archivo_de(self, mutacion: Mutacion) -> str:
+        return mutacion.archivo or self.archivo
+
+    def archivos(self) -> list[str]:
+        """El archivo del grupo y los otros que mutan algunas de sus mutaciones."""
+        otros = {m.archivo for m in self.mutaciones if m.archivo} - {self.archivo}
+        return [self.archivo, *sorted(otros)]
 
 
 SERVICIOS = Grupo(
@@ -424,8 +434,8 @@ FECHAS = Grupo(
         ),
         Mutacion(
             "Sin chequeo de zona sin días",
-            "    if not dias:\n",
-            "    if False:\n",
+            "    if not dias:\n        raise ConflictoError(",
+            "    if False:\n        raise ConflictoError(",
         ),
         Mutacion(
             "Acepta momentos sin zona horaria",
@@ -442,11 +452,132 @@ FECHAS = Grupo(
     ],
 )
 
+PANEL = Grupo(
+    archivo="apps/pedidos/selectors.py",
+    tests="apps/pedidos/tests/test_panel.py",
+    mutaciones=[
+        Mutacion(
+            "Indicadores: cuentan los cancelados",
+            "ESTADOS_QUE_NO_SE_PREPARAN = (EstadoPedido.CANCELADO, EstadoPedido.NO_ENTREGADO)",
+            "ESTADOS_QUE_NO_SE_PREPARAN = (EstadoPedido.NO_ENTREGADO,)",
+        ),
+        Mutacion(
+            "Indicadores: cuentan los no entregados",
+            "ESTADOS_QUE_NO_SE_PREPARAN = (EstadoPedido.CANCELADO, EstadoPedido.NO_ENTREGADO)",
+            "ESTADOS_QUE_NO_SE_PREPARAN = (EstadoPedido.CANCELADO,)",
+        ),
+        Mutacion(
+            "Indicadores: ignoran el filtro de estado",
+            "    if estado:\n        a_preparar &= Q(estado=estado)",
+            "    if False:\n        a_preparar &= Q(estado=estado)",
+        ),
+        Mutacion(
+            "Por estado: aplica el filtro de estado",
+            'Count("pk", filter=Q(estado=valor))',
+            'Count("pk", filter=Q(estado=valor) & a_preparar)',
+        ),
+        Mutacion(
+            "Bultos: cuenta ítems en vez de sumar cantidades",
+            '.annotate(bultos=Sum("cantidad"))',
+            '.annotate(bultos=Count("cantidad"))',
+        ),
+        Mutacion(
+            "Bultos: sin el filtro de estados",
+            'Sum("bultos_del_pedido", filter=a_preparar)',
+            'Sum("bultos_del_pedido")',
+        ),
+        Mutacion(
+            "Monto: sin el filtro de estados",
+            'Sum("total", filter=a_preparar)',
+            'Sum("total")',
+        ),
+        Mutacion(
+            "Monto: null en vez de 0 sin pedidos",
+            'Value(Decimal("0.00")),\n            output_field',
+            "Value(None),\n            output_field",
+        ),
+        Mutacion(
+            "Fecha: trae también las fechas posteriores",
+            "fecha_desde=fecha, fecha_hasta=fecha, zona_id=zona_id",
+            "fecha_desde=fecha, fecha_hasta=None, zona_id=zona_id",
+        ),
+        Mutacion(
+            "Zona: los indicadores ignoran la zona",
+            "    if zona_id is not None:\n        pedidos = pedidos.filter(zona_id=zona_id)",
+            "    if False:\n        pedidos = pedidos.filter(zona_id=zona_id)",
+        ),
+        Mutacion(
+            "Sin pedido: trae comercios inactivos",
+            "Cliente.objects.filter(activo=True, zona__dias_reparto",
+            "Cliente.objects.filter(zona__dias_reparto",
+        ),
+        Mutacion(
+            "Sin pedido: ignora los días de reparto de la zona",
+            "activo=True, zona__dias_reparto__contains=[fecha.weekday()]",
+            "activo=True",
+        ),
+        Mutacion(
+            "Sin pedido: un pedido cancelado cuenta como que pidió",
+            "fecha_entrega=fecha).exclude(\n        estado=EstadoPedido.CANCELADO\n    )",
+            "fecha_entrega=fecha)",
+        ),
+        Mutacion(
+            "Sin pedido: un pedido de cualquier fecha cuenta",
+            'Pedido.objects.filter(cliente=OuterRef("pk"), fecha_entrega=fecha)',
+            'Pedido.objects.filter(cliente=OuterRef("pk"))',
+        ),
+        Mutacion(
+            "Sin pedido: ignora la zona",
+            "    if zona_id is not None:\n        clientes = clientes.filter(zona_id=zona_id)",
+            "    if False:\n        clientes = clientes.filter(zona_id=zona_id)",
+        ),
+        Mutacion(
+            "Sin pedido: sin orden por nombre",
+            '.order_by("nombre_fantasia", "id")',
+            '.order_by("-id")',
+        ),
+        Mutacion(
+            "Fecha por defecto: también las zonas inactivas",
+            "else Zona.objects.filter(activo=True)",
+            "else Zona.objects.all()",
+        ),
+        Mutacion(
+            "Fecha por defecto: ignora la zona elegida",
+            "Zona.objects.filter(pk=zona_id) if zona_id is not None else",
+            "Zona.objects.filter(pk=zona_id) if False else",
+        ),
+        Mutacion(
+            "Fecha por defecto: sin días de reparto da None",
+            "return proximo_reparto(dias, hoy) or hoy",
+            "return proximo_reparto(dias, hoy)",
+        ),
+        Mutacion(
+            "Próximo reparto: no incluye hoy",
+            "    for dias_despues in range(7):",
+            "    for dias_despues in range(1, 8):",
+            archivo="apps/pedidos/fechas.py",
+        ),
+        Mutacion(
+            "Próximo reparto: busca solo 6 días",
+            "    for dias_despues in range(7):",
+            "    for dias_despues in range(6):",
+            archivo="apps/pedidos/fechas.py",
+        ),
+        Mutacion(
+            "Hoy en UTC y no en hora de Córdoba",
+            "    return _en_cordoba(momento).date()",
+            "    return momento.date()",
+            archivo="apps/pedidos/fechas.py",
+        ),
+    ],
+)
+
 GRUPOS = {
     "servicios": SERVICIOS,
     "estados": ESTADOS,
     "modificacion": MODIFICACION,
     "fechas": FECHAS,
+    "panel": PANEL,
 }
 
 
@@ -576,16 +707,22 @@ class Worker:
     def correr(self, tarea: Tarea) -> Resultado:
         """Aplica la mutación en su copia, corre los tests y restaura el archivo."""
         grupo = GRUPOS[tarea.grupo]
-        archivo = self.copia / grupo.archivo
+        archivo = self.copia / grupo.archivo_de(tarea.mutacion) if tarea.mutacion else None
+        if archivo is None:
+            return self._control(tarea, grupo)
         original = archivo.read_text()
         inicio = time.monotonic()
         try:
-            if tarea.mutacion:
-                archivo.write_text(original.replace(tarea.mutacion.original, tarea.mutacion.mutado))
+            archivo.write_text(original.replace(tarea.mutacion.original, tarea.mutacion.mutado))
             primer_test = self._pytest(grupo.tests)
         finally:
             archivo.write_text(original)
         return Resultado(tarea, primer_test, time.monotonic() - inicio)
+
+    def _control(self, tarea: Tarea, grupo: Grupo) -> Resultado:
+        """Corre los tests del grupo sin mutar nada."""
+        inicio = time.monotonic()
+        return Resultado(tarea, self._pytest(grupo.tests), time.monotonic() - inicio)
 
     def _pytest(self, tests: str) -> str | None:
         self.postgres.clonar_plantilla(self.numero)
@@ -717,16 +854,18 @@ def elegir(grupos: list[str], textos: list[str]) -> dict[str, list[Mutacion]]:
 
 def chequear_fragmentos(elegidas: dict[str, list[Mutacion]]) -> None:
     for nombre, mutaciones in elegidas.items():
-        archivo = BACKEND / GRUPOS[nombre].archivo
-        copia_vieja = archivo.with_name(archivo.name + ".orig")
-        if copia_vieja.exists():
-            sys.exit(
-                f"Existe {copia_vieja}, de una corrida interrumpida de una versión anterior del "
-                f"script. Revisá {archivo} con git diff, restauralo y borrá la copia."
-            )
-        codigo = archivo.read_text()
+        grupo = GRUPOS[nombre]
+        for relativo in grupo.archivos():
+            archivo = BACKEND / relativo
+            copia_vieja = archivo.with_name(archivo.name + ".orig")
+            if copia_vieja.exists():
+                sys.exit(
+                    f"Existe {copia_vieja}, de una corrida interrumpida de una versión anterior "
+                    f"del script. Revisá {archivo} con git diff, restauralo y borrá la copia."
+                )
         for mutacion in mutaciones:
-            if codigo.count(mutacion.original) != 1:
+            archivo = BACKEND / grupo.archivo_de(mutacion)
+            if archivo.read_text().count(mutacion.original) != 1:
                 sys.exit(f"«{mutacion.nombre}»: el fragmento no aparece una sola vez en {archivo}.")
 
 
@@ -746,7 +885,7 @@ def controles(elegidas: dict[str, list[Mutacion]]) -> list[Tarea]:
 
 
 def huellas(elegidas: dict[str, list[Mutacion]]) -> dict[str, str]:
-    archivos = {GRUPOS[nombre].archivo for nombre in elegidas}
+    archivos = {archivo for nombre in elegidas for archivo in GRUPOS[nombre].archivos()}
     return {a: hashlib.sha256((BACKEND / a).read_bytes()).hexdigest() for a in sorted(archivos)}
 
 
@@ -754,7 +893,8 @@ def imprimir_tablas(elegidas: dict[str, list[Mutacion]], resultados: list[Result
     por_tarea = {(r.tarea.grupo, r.tarea.mutacion): r for r in resultados}
     for nombre, mutaciones in elegidas.items():
         grupo = GRUPOS[nombre]
-        print(f"\n### {nombre}: `{grupo.archivo}`, contra `{grupo.tests}`\n")
+        archivos = " y ".join(f"`{archivo}`" for archivo in grupo.archivos())
+        print(f"\n### {nombre}: {archivos}, contra `{grupo.tests}`\n")
         print("| Mutación | Detectada | Primer test que la detecta |")
         print("| --- | --- | --- |")
         for mutacion in mutaciones:
@@ -804,7 +944,8 @@ def main() -> None:
     elegidas = elegir(args.grupos, args.mutacion)
     if args.listar:
         for nombre, mutaciones in elegidas.items():
-            print(f"{nombre} ({GRUPOS[nombre].archivo}, contra {GRUPOS[nombre].tests}):")
+            grupo = GRUPOS[nombre]
+            print(f"{nombre} ({' y '.join(grupo.archivos())}, contra {grupo.tests}):")
             for mutacion in mutaciones:
                 print(f"  - {mutacion.nombre}{' (equivalente)' if mutacion.equivalente else ''}")
         return

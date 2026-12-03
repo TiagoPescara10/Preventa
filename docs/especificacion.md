@@ -79,6 +79,7 @@ Tres roles, uno por usuario. Los permisos se controlan en el backend en cada end
 | Cancelar pedido después del corte | Sí | No | No |
 | Avanzar estado (preparación, despacho, entrega) | Sí | Sí | No |
 | Ver pedidos | Todos | Todos | Solo los suyos |
+| Ver panel de pedidos del día | Sí | Sí | No |
 | Ver consolidado de armado | Sí | Sí | No |
 
 Un intento de acción no permitida responde `403 Forbidden`. Pedir un recurso de otro cliente responde `404 Not Found` para no revelar que existe.
@@ -135,6 +136,16 @@ stateDiagram-v2
 ```
 
 Un pedido nace CONFIRMADO y solo avanza hacia la derecha. Cancelado, Entregado y No entregado son finales. Cualquier otra transición devuelve 409 (RN-10), y cada cambio queda en el historial con usuario y fecha.
+
+## Panel de pedidos del día
+
+`GET /api/v1/pedidos/panel/?fecha=&zona=&estado=`, solo para Administrador y Operador (HU-15). Para una fecha de entrega y, opcionalmente, una zona y un estado, devuelve:
+
+- **Cantidad de pedidos, monto total y bultos a preparar.** Los bultos son la suma de las cantidades de los ítems. Ninguno de los tres cuenta los pedidos Cancelados ni los No entregados. Los tres respetan el filtro de estado.
+- **Cantidad por estado.** Incluye todos los estados, también los que no se preparan. No aplica el filtro de estado.
+- **Comercios que todavía no pidieron.** Son los clientes activos de la zona (o de todas, sin zona) que reparten ese día de la semana y no tienen un pedido no cancelado para esa fecha, con nombre y teléfono para llamarlos. Un pedido No entregado cuenta como que pidió; uno Cancelado no (RN-04).
+
+Si no se manda la fecha, se usa el próximo reparto: el primer día desde hoy, inclusive y en hora de Córdoba, en que reparte la zona elegida o, sin zona, alguna zona activa. La respuesta incluye la fecha usada. La zona de un pedido es la copiada al confirmarlo. Los indicadores se calculan en la base con agregaciones, en dos consultas fijas (tres si hay que calcular la fecha). La tabla de pedidos del panel es el listado de pedidos con los mismos filtros (`fecha_desde` y `fecha_hasta` iguales a la fecha).
 
 ## Reglas de negocio
 

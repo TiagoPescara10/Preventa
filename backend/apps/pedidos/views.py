@@ -23,6 +23,8 @@ from .serializers import (
     CrearPedidoDocSerializer,
     CrearPedidoSerializer,
     ModificarPedidoSerializer,
+    PanelFiltroSerializer,
+    PanelSerializer,
     PedidoFiltroSerializer,
     PedidoResumenSerializer,
     PedidoSerializer,
@@ -64,7 +66,7 @@ from .serializers import (
 )
 class PedidoViewSet(viewsets.GenericViewSet):
     """Pedidos: listado y detalle (HU-10), alta (HU-09 y HU-11), cambio de estado (HU-13),
-    modificación y cancelación (HU-12 y HU-14).
+    modificación y cancelación (HU-12 y HU-14) y panel del día (HU-15, ADMIN y OPERADOR).
 
     Ver: los tres roles; el CLIENTE solo los de su comercio (RN-12). Crear: los tres
     roles; el CLIENTE para su comercio, ADMIN y OPERADOR a nombre de un comercio.
@@ -147,15 +149,46 @@ class PedidoViewSet(viewsets.GenericViewSet):
         return Response(ProximaEntregaSerializer(entrega).data)
 
     @extend_schema(
+        parameters=[PanelFiltroSerializer],
+        responses=PanelSerializer,
+        description=(
+            "Panel de pedidos del día (HU-15), solo ADMIN y OPERADOR. Para una fecha de "
+            "entrega (por defecto, el próximo reparto: ver `fecha`), y opcionalmente una zona "
+            "y un estado: cantidad de pedidos, monto total y bultos a preparar (sin "
+            "CANCELADO ni NO_ENTREGADO), cantidad por estado y los comercios activos de la "
+            "zona que todavía no pidieron para esa fecha. La tabla de pedidos es el listado "
+            "con `?fecha_desde=<fecha>&fecha_hasta=<fecha>&zona=&estado=`."
+        ),
+    )
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="panel",
+        permission_classes=[IsAdmin | IsOperador],
+        pagination_class=None,
+    )
+    def panel(self, request):
+        filtros = PanelFiltroSerializer(data=request.query_params.dict())
+        filtros.is_valid(raise_exception=True)
+        f = filtros.validated_data
+        fecha = f.get("fecha") or selectors.fecha_del_panel(timezone.now(), f.get("zona"))
+        panel = selectors.panel_de_pedidos(
+            fecha=fecha, zona_id=f.get("zona"), estado=f.get("estado")
+        )
+        return Response(PanelSerializer(panel).data)
+
+    @extend_schema(
         request=CambiarEstadoSerializer,
         responses=PedidoSerializer,
         description=(
             "Pasa el pedido a `estado` y lo registra en el historial con el usuario, la "
-            "fecha y el `motivo` (opcional). Solo ADMIN y OPERADOR. Por ahora: CONFIRMADO → "
+            "fecha y el `motivo` (opcional). Solo ADMIN y OPERADOR. CONFIRMADO → "
             "EN_PREPARACION → DESPACHADO → ENTREGADO o NO_ENTREGADO; NO_ENTREGADO devuelve "
             "el stock (RN-06). Una transición que no está en el diagrama, o al mismo estado, "
-            "responde 409 RN-10 con `estado_actual` y `permitidos`. Cancelar todavía no está "
-            "disponible por acá (400 RN-10)."
+            "responde 409 RN-10 con `estado_actual` y `permitidos`. Las cancelaciones no van "
+            "por acá (400 RN-10): se hacen con «Cancelar pedido» (`POST "
+            "/api/v1/pedidos/{id}/cancelar/`), que aplica el corte, el rol y el motivo "
+            "(RN-03 y RN-11)."
         ),
     )
     @action(
