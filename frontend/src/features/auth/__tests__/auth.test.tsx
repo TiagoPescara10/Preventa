@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -158,6 +158,60 @@ describe('formulario de login', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(MENSAJES.red)
     expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('presentacion del login', () => {
+  beforeEach(sinSesion)
+
+  it('muestra el logo de Preventa con texto alternativo y reserva su lugar', async () => {
+    renderApp()
+
+    const logo = await screen.findByRole('img', { name: 'Preventa' })
+    expect(logo).toHaveAttribute('width')
+    expect(logo).toHaveAttribute('height')
+  })
+
+  it('explica qué es Preventa con un título y una bajada', async () => {
+    renderApp()
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Los pedidos de tu almacén, directo a la distribuidora',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/antes del horario de corte/)).toBeInTheDocument()
+  })
+
+  it('el formulario queda en su propia sección con el título Iniciar sesión', async () => {
+    renderApp()
+
+    const seccion = await screen.findByRole('region', { name: 'Iniciar sesión' })
+    expect(
+      within(seccion).getByRole('heading', { level: 2, name: 'Iniciar sesión' }),
+    ).toBeInTheDocument()
+    expect(within(seccion).getByLabelText('Email')).toBeInTheDocument()
+  })
+
+  it('en escritorio, la marca va a la izquierda y el formulario a la derecha', async () => {
+    renderApp()
+
+    const formulario = await screen.findByRole('region', { name: 'Iniciar sesión' })
+    const marca = screen.getByRole('heading', { level: 1 }).closest('header')!
+    // En el DOM la marca va primero: así se lee en celular y con lector de pantalla.
+    expect(marca.compareDocumentPosition(formulario)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    // Desde lg, las columnas se ubican con la grilla.
+    expect(marca).toHaveClass('lg:col-start-1')
+    expect(formulario.parentElement).toHaveClass('lg:col-start-2')
+    expect(screen.getByRole('contentinfo')).toHaveClass('lg:col-start-1')
+  })
+
+  it('firma al pie: Un producto de PB DevHouse', async () => {
+    renderApp()
+
+    const pie = await screen.findByRole('contentinfo')
+    expect(pie).toHaveTextContent('Un producto de PB DevHouse')
   })
 })
 
