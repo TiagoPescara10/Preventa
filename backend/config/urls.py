@@ -25,3 +25,7 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
 ]
+
+# Errores fuera de DRF en JSON y sin datos internos (ver core/views.py).
+handler404 = "core.views.no_encontrado"
+handler500 = "core.views.error_interno"

@@ -12,7 +12,9 @@ env = environ.Env(
     ALLOWED_HOSTS=(list, []),
     CORS_ALLOWED_ORIGINS=(list, []),
     CSRF_TRUSTED_ORIGINS=(list, []),
-    JWT_REFRESH_COOKIE_SECURE=(bool, True),
+    # Lax: front y API en el mismo sitio (localhost, o el proxy de Vercel en producción).
+    # None solo si la cookie tiene que viajar entre sitios distintos (exige Secure).
+    JWT_REFRESH_COOKIE_SAMESITE=(str, "Lax"),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -119,7 +121,17 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "core.exceptions.exception_handler",
+    # Límite de intentos de login (ver apps/usuarios/throttles.py): por IP, contra un
+    # ataque desde una máquina, y por email, contra uno distribuido sobre una cuenta.
+    "DEFAULT_THROTTLE_RATES": {
+        "login_ip": "20/min",
+        "login_email": "10/hour",
+    },
 }
+
+# El throttling guarda los contadores en el cache. En memoria alcanza para desarrollo y
+# tests; producción usa la base para que todos los workers compartan los contadores.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 # --- JWT (simplejwt) -------------------------------------------------------
 # Access token: se devuelve en el body de la respuesta; el frontend lo guarda en memoria.
@@ -134,19 +146,16 @@ SIMPLE_JWT = {
     "USER_ID_CLAIM": "user_id",
 }
 
-JWT_REFRESH_COOKIE = {
-    "NAME": "refresh_token",
-    "PATH": "/api/v1/auth/",
-    "HTTPONLY": True,
-    "SECURE": env("JWT_REFRESH_COOKIE_SECURE"),
-    "SAMESITE": "Lax",
-    "MAX_AGE": int(SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds()),
-}
+# La cookie del refresh (JWT_REFRESH_COOKIE) la define cada entorno con cookies.py:
+# Secure depende del entorno (http en local, https en producción) y SameSite sale de
+# JWT_REFRESH_COOKIE_SAMESITE. Se valida al arrancar: SameSite=None exige Secure.
 
 # --- CORS ------------------------------------------------------------------
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True  # necesario para la cookie del refresh
+# Orígenes desde los que se aceptan login, refresh y logout (core/seguridad.py), además
+# del panel de administración de Django. En producción, la URL del frontend en Vercel.
 CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS")
 
 # --- OpenAPI (drf-spectacular) ---------------------------------------------
@@ -158,4 +167,19 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     # Estado del pedido y estados del historial usan las mismas opciones: un solo enum.
     "ENUM_NAME_OVERRIDES": {"EstadoPedidoEnum": "apps.pedidos.models.EstadoPedido"},
+}
+
+# --- Logs ------------------------------------------------------------------
+# Con DEBUG=False, Django manda los errores 500 por mail a ADMINS (no hay) y no los
+# muestra: acá van a la consola, que es lo que guarda Render. La respuesta al cliente
+# nunca lleva la traza (ver core/views.py).
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"consola": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "django.request": {"handlers": ["consola"], "level": "ERROR", "propagate": False},
+        "django.security": {"handlers": ["consola"], "level": "WARNING", "propagate": False},
+    },
 }
