@@ -99,6 +99,27 @@ export async function crearPedido(pedido: NuevoPedido): Promise<Pedido> {
   return data
 }
 
+/**
+ * PUT /pedidos/{id}/items/: reemplaza los ítems (HU-12). Precios y totales los calcula el
+ * servidor: los ítems sin cambios conservan su precio y los demás toman el vigente (RN-05).
+ */
+export async function modificarItems(
+  id: number,
+  items: { producto: number; cantidad: number }[],
+): Promise<Pedido> {
+  const { data } = await api.put<Pedido>(`${RUTA}${id}/items/`, { items })
+  return data
+}
+
+/**
+ * POST /pedidos/{id}/cancelar/: cancela y devuelve el stock. El motivo es opcional antes
+ * del corte y obligatorio para el ADMIN después o en preparación (RN-11).
+ */
+export async function cancelarPedido(id: number, motivo = ''): Promise<Pedido> {
+  const { data } = await api.post<Pedido>(`${RUTA}${id}/cancelar/`, { motivo })
+  return data
+}
+
 /** GET /pedidos/{id}/: detalle con ítems e historial (404 si es de otro comercio). */
 export async function obtenerPedido(id: number): Promise<Pedido> {
   const { data } = await api.get<Pedido>(`${RUTA}${id}/`)

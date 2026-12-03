@@ -9,10 +9,12 @@ import {
 import {
   cambiarEstado,
   cambiarEstadoMasivo,
+  cancelarPedido,
   crearPedido,
   type FiltrosPanel,
   type FiltrosPedidos,
   listarPedidos,
+  modificarItems,
   obtenerPanel,
   obtenerPedido,
   obtenerProximaEntrega,
@@ -117,23 +119,26 @@ export function usePanel(filtros: FiltrosPanel) {
 }
 
 /**
- * Después de un cambio de estado se refresca todo lo de pedidos (panel, tablas y detalle)
- * y el stock: un pedido NO_ENTREGADO lo devuelve (RN-06).
+ * Después de cambiar un pedido (estado, ítems o cancelación) se refresca todo lo de
+ * pedidos (panel, tablas, listados, próxima entrega y detalle) y el stock, que cambia al
+ * modificar, cancelar o marcar NO_ENTREGADO (RN-06).
  */
-function useRefrescarTrasCambioDeEstado() {
+function useRefrescarPedidos() {
   const queryClient = useQueryClient()
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: CLAVE_PEDIDOS }),
-      queryClient.invalidateQueries({ queryKey: CLAVE_CATALOGO }),
-      queryClient.invalidateQueries({ queryKey: CLAVE_PRODUCTOS }),
-    ])
+  // No devuelve la promesa a propósito: TanStack espera lo que devuelve `onSettled` antes de
+  // llamar a los callbacks de `mutate`, y el diálogo quedaría en «Cancelando…» hasta que se
+  // recarguen todas las pantallas.
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: CLAVE_PEDIDOS })
+    void queryClient.invalidateQueries({ queryKey: CLAVE_CATALOGO })
+    void queryClient.invalidateQueries({ queryKey: CLAVE_PRODUCTOS })
+  }
 }
 
 /** Pasa un pedido al estado siguiente (RN-10). Los errores los muestra quien la usa. */
 export function useCambiarEstado() {
   const queryClient = useQueryClient()
-  const refrescar = useRefrescarTrasCambioDeEstado()
+  const refrescar = useRefrescarPedidos()
   return useMutation({
     mutationFn: ({ id, estado, motivo }: { id: number; estado: EstadoPedido; motivo?: string }) =>
       cambiarEstado(id, estado, motivo),
@@ -154,11 +159,49 @@ export function useCambiarEstado() {
  * lista (ver `pedidosQueNoPuedenCambiar`); igual se refresca para ver los estados reales.
  */
 export function useCambiarEstadoMasivo() {
-  const refrescar = useRefrescarTrasCambioDeEstado()
+  const refrescar = useRefrescarPedidos()
   return useMutation({
     mutationFn: ({ ids, estado }: { ids: number[]; estado: EstadoPedido }) =>
       cambiarEstadoMasivo(ids, estado),
     meta: { silenciarError: true },
+    onSettled: refrescar,
+  })
+}
+
+/**
+ * Reemplaza los ítems de un pedido (HU-12). Los errores (los de un renglón con `item`,
+ * RN-01, el 409 de RN-03 si pasó el corte) los muestra el editor.
+ */
+export function useModificarPedido() {
+  const queryClient = useQueryClient()
+  const refrescar = useRefrescarPedidos()
+  return useMutation({
+    mutationFn: ({ id, items }: { id: number; items: { producto: number; cantidad: number }[] }) =>
+      modificarItems(id, items),
+    meta: { silenciarError: true },
+    onSuccess: (pedido) => {
+      notificar.exito(`Se guardaron los cambios del pedido ${pedido.numero}`)
+      queryClient.setQueryData([...CLAVE_PEDIDOS, 'detalle', pedido.id], pedido)
+    },
+    onSettled: refrescar,
+  })
+}
+
+/**
+ * Cancela un pedido (HU-12 y HU-14). El aviso de éxito va acá: al cancelarse, el detalle
+ * saca el botón. Los errores los muestra el diálogo.
+ */
+export function useCancelarPedido() {
+  const queryClient = useQueryClient()
+  const refrescar = useRefrescarPedidos()
+  return useMutation({
+    mutationFn: ({ id, motivo }: { id: number; motivo?: string }) => cancelarPedido(id, motivo),
+    meta: { silenciarError: true },
+    onSuccess: (pedido) => {
+      notificar.exito(`Se canceló el pedido ${pedido.numero}`)
+      queryClient.setQueryData([...CLAVE_PEDIDOS, 'detalle', pedido.id], pedido)
+    },
+    // También si falla: un 409 suele ser porque pasó el corte o cambió el estado.
     onSettled: refrescar,
   })
 }
