@@ -23,6 +23,23 @@ interface VercelConfig {
 
 const config = vercel as VercelConfig
 
+/**
+ * Aplica un rewrite como Vercel cuando el source es una ruta fija seguida de grupos regex
+ * sin nombre, como "/api/(.*)": cada grupo se copia en $1, $2... del destination. Si la
+ * ruta no matchea, devuelve null. No cubre parámetros con nombre (:path*): por eso el
+ * primer test exige el source con grupo.
+ */
+function aplicarRewrite(regla: { source: string; destination: string }, ruta: string) {
+  const match = new RegExp(`^${regla.source}$`).exec(ruta)
+  if (!match) return null
+  return regla.destination.replace(/\$(\d+)/g, (_, n: string) => match[Number(n)] ?? '')
+}
+
+/** Índice de la primera regla que matchea la ruta: Vercel aplica solo esa. */
+function primeraRegla(ruta: string) {
+  return config.rewrites.findIndex((regla) => aplicarRewrite(regla, ruta) !== null)
+}
+
 const headers = Object.fromEntries(
   config.headers.find((h) => h.source === '/(.*)')!.headers.map((h) => [h.key, h.value]),
 )
@@ -36,17 +53,36 @@ const csp = Object.fromEntries(
 describe('vercel.json', () => {
   it('reenvía /api/* a la API en Render por https, antes del fallback de la SPA', () => {
     const [api, spa] = config.rewrites
+    // Con "/api/:path*" Vercel no matchea las URLs con barra final (todas las de DRF): caían
+    // en el fallback de la SPA y un POST al login daba 405 con index.html.
     expect(api).toEqual({
-      source: '/api/:path*',
-      destination: expect.stringMatching(/^https:\/\/[^/]+\/api\/:path\*$/),
+      source: '/api/(.*)',
+      destination: expect.stringMatching(/^https:\/\/[^/]+\/api\/\$1$/),
     })
     expect(spa).toEqual({ source: '/(.*)', destination: '/index.html' })
+  })
+
+  it('manda /api/v1/auth/login/ a Render conservando la barra final', () => {
+    const ruta = '/api/v1/auth/login/'
+    const indice = primeraRegla(ruta)
+    expect(indice).toBe(0)
+    expect(aplicarRewrite(config.rewrites[indice]!, ruta)).toBe(
+      'https://preventa-api.onrender.com/api/v1/auth/login/',
+    )
+    // La regla de la SPA también matchea /api/...: tiene que ir después para no ganarle.
+    const spa = config.rewrites.findIndex((r) => r.destination === '/index.html')
+    expect(spa).toBeGreaterThan(indice)
+  })
+
+  it('las rutas de la app siguen yendo al fallback de la SPA', () => {
+    const indice = primeraRegla('/pedidos/42')
+    expect(config.rewrites[indice]!.destination).toBe('/index.html')
   })
 
   it('el proxy apunta a un servicio de Render, sin barra final ni ruta de más', () => {
     // La URL de Render se carga a mano (Vercel no admite variables en los rewrites): ver
     // docs/deploy.md. Este test frena un pegado con barra final, sin https o sin /api.
-    const destino = new URL(config.rewrites[0]!.destination.replace(':path*', 'x'))
+    const destino = new URL(config.rewrites[0]!.destination.replace('$1', 'x'))
     expect(destino.protocol).toBe('https:')
     expect(destino.hostname).toMatch(/^[a-z0-9-]+\.onrender\.com$/)
     expect(destino.pathname).toBe('/api/x')
