@@ -4,7 +4,9 @@ import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Spinner'
 import { traducirError } from '../../lib/errores'
 import type { Perspectiva } from '../../types/pedido'
+import { AccionesEstado } from './AccionesEstado'
 import { DetallePedido } from './DetallePedido'
+import { tieneSiguientePaso } from './estados'
 import { usePedido } from './queries'
 
 const volver =
@@ -72,12 +74,15 @@ export function DetallePedidoPage({ perspectiva = 'cliente' }: { perspectiva?: P
       </p>
     )
   } else {
-    // Los botones de modificar y cancelar (HU-12) van en `acciones`.
+    // La distribuidora avanza el estado desde acá (HU-13). Los botones de modificar y
+    // cancelar (HU-12 y HU-14) también van en `acciones`.
+    const conAcciones = perspectiva === 'distribuidora' && tieneSiguientePaso(pedido.data.estado)
     contenido = (
       <DetallePedido
         pedido={pedido.data}
         perspectiva={perspectiva}
         mostrarComercio={perspectiva === 'distribuidora'}
+        acciones={conAcciones ? <AccionesEstado pedido={pedido.data} /> : undefined}
       />
     )
   }

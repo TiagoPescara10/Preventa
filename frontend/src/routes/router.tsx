@@ -67,6 +67,16 @@ const rutasDeLaApp: RouteObject[] = [
           </ProtectedRoute>
         ),
       },
+      // Consolidado de armado (HU-16): la pantalla llega en su PR; el panel ya enlaza acá.
+      // El menú marca "Panel" como activo.
+      {
+        path: '/panel/consolidado',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('panel')}>
+            <Proximamente titulo="Consolidado de armado" />
+          </ProtectedRoute>
+        ),
+      },
       // Confirmación de un pedido recién hecho (#62): la ven quienes tienen el carrito.
       {
         path: '/carrito/confirmado/:id',
