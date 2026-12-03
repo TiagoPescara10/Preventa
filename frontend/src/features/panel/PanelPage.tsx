@@ -1,7 +1,6 @@
 import { Link, useSearchParams } from 'react-router'
 
 import { Button } from '../../components/ui/Button'
-import { estiloControl } from '../../components/ui/estilos'
 import { Spinner } from '../../components/ui/Spinner'
 import { traducirError } from '../../lib/errores'
 import { formatearDiaCorto, formatearMoneda } from '../../lib/format'
@@ -9,7 +8,7 @@ import type { ClienteSinPedido, EstadoPedido, Panel } from '../../types/pedido'
 import { ESTADOS_PEDIDO, NOMBRE_ESTADO } from '../pedidos/estados'
 import { conFiltro, estadoDeUrl, fechaDeUrl, idDeUrl } from '../pedidos/filtrosUrl'
 import { usePanel } from '../pedidos/queries'
-import { useZonas } from '../zonas/queries'
+import { FiltrosReparto } from './FiltrosReparto'
 import { TablaPanel } from './TablaPanel'
 
 const chip =
@@ -148,7 +147,6 @@ export function PanelPage() {
   const zona = idDeUrl(params.get('zona'))
   const estado = estadoDeUrl(params.get('estado'))
   const panel = usePanel({ fecha: fechaElegida, zona, estado })
-  const zonas = useZonas({})
   // Sin fecha en la URL, la del backend. Mientras carga otra, la elegida manda.
   const fecha = fechaElegida ?? panel.data?.fecha
 
@@ -175,43 +173,14 @@ export function PanelPage() {
           </Link>
         </div>
 
-        <div role="search" className="grid gap-3 sm:grid-cols-[auto_1fr_auto] sm:items-end">
-          <div>
-            <label htmlFor="panel-fecha" className="mb-1 block text-sm font-medium text-slate-800">
-              Fecha de entrega
-            </label>
-            <input
-              id="panel-fecha"
-              type="date"
-              className={estiloControl}
-              value={fecha ?? ''}
-              onChange={(e) => filtrar('fecha', fechaDeUrl(e.target.value))}
-            />
-          </div>
-          <div>
-            <label htmlFor="panel-zona" className="mb-1 block text-sm font-medium text-slate-800">
-              Zona
-            </label>
-            <select
-              id="panel-zona"
-              className={estiloControl}
-              value={zona ? String(zona) : ''}
-              onChange={(e) => filtrar('zona', idDeUrl(e.target.value))}
-            >
-              <option value="">Todas</option>
-              {(zonas.data ?? []).map((z) => (
-                <option key={z.id} value={String(z.id)}>
-                  {z.activo ? z.nombre : `${z.nombre} (inactiva)`}
-                </option>
-              ))}
-            </select>
-          </div>
-          {fechaElegida && (
-            <Button variante="secundario" onClick={() => filtrar('fecha', undefined)}>
-              Ir al próximo reparto
-            </Button>
-          )}
-        </div>
+        <FiltrosReparto
+          id="panel"
+          fecha={fecha}
+          fechaElegida={Boolean(fechaElegida)}
+          zona={zona}
+          onFecha={(valor) => filtrar('fecha', valor)}
+          onZona={(valor) => filtrar('zona', valor)}
+        />
       </div>
 
       {panel.isError && !panel.data ? (
