@@ -9,6 +9,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.clientes.models import Cliente
+from apps.clientes.serializers import ZonaResumenSerializer
 
 from . import services
 from .fechas import corte_de
@@ -354,8 +355,9 @@ class ProximaEntregaSerializer(serializers.Serializer):
 # --- Panel de pedidos del día (HU-15) ----------------------------------------------------
 
 
-class PanelFiltroSerializer(serializers.Serializer):
-    """Query params del panel. Sin `fecha`, la vista usa el próximo reparto."""
+class FechaZonaFiltroSerializer(serializers.Serializer):
+    """Query params comunes al panel y al consolidado. Sin `fecha`, la vista usa el próximo
+    reparto (`selectors.fecha_del_panel`)."""
 
     fecha = serializers.DateField(
         required=False,
@@ -365,6 +367,11 @@ class PanelFiltroSerializer(serializers.Serializer):
         ),
     )
     zona = serializers.IntegerField(required=False, min_value=1, help_text="Id de la zona")
+
+
+class PanelFiltroSerializer(FechaZonaFiltroSerializer):
+    """Query params del panel."""
+
     estado = serializers.ChoiceField(
         choices=EstadoPedido.choices,
         required=False,
@@ -401,3 +408,30 @@ class PanelSerializer(serializers.Serializer):
     )
     por_estado = PorEstadoSerializer()
     clientes_sin_pedido = ClienteSinPedidoSerializer(many=True)
+
+
+# --- Consolidado de armado (HU-16, RN-13) --------------------------------------------------
+
+
+class FilaConsolidadoSerializer(serializers.Serializer):
+    producto = serializers.IntegerField()
+    codigo = serializers.CharField()
+    nombre = serializers.CharField()
+    presentacion = serializers.CharField()
+    categoria = serializers.CharField()
+    bultos = serializers.IntegerField()
+
+
+class HojaConsolidadoSerializer(serializers.Serializer):
+    zona = ZonaResumenSerializer()
+    cantidad_pedidos = serializers.IntegerField()
+    total_bultos = serializers.IntegerField()
+    filas = FilaConsolidadoSerializer(many=True)
+
+
+class ConsolidadoSerializer(serializers.Serializer):
+    fecha = serializers.DateField()
+    zona = serializers.IntegerField(allow_null=True)
+    cantidad_pedidos = serializers.IntegerField(help_text="Pedidos incluidos, de todas las hojas")
+    total_bultos = serializers.IntegerField(help_text="Bultos de todas las hojas")
+    zonas = HojaConsolidadoSerializer(many=True)

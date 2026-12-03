@@ -221,3 +221,96 @@ def clientes_sin_pedido(fecha: date, *, zona_id: int | None = None) -> QuerySet[
     if zona_id is not None:
         clientes = clientes.filter(zona_id=zona_id)
     return clientes
+
+
+# --- Consolidado de armado (HU-16, RN-13) --------------------------------------------------
+
+# RN-13: lo que todavía hay que armar. Los despachados ya salieron del depósito.
+ESTADOS_DEL_CONSOLIDADO = (EstadoPedido.CONFIRMADO, EstadoPedido.EN_PREPARACION)
+
+
+@dataclass(frozen=True)
+class HojaConsolidado:
+    """El consolidado de una zona: una hoja para imprimir."""
+
+    zona: Zona
+    cantidad_pedidos: int
+    total_bultos: int
+    filas: list[dict]
+
+
+@dataclass(frozen=True)
+class Consolidado:
+    fecha: date
+    zona: int | None
+    cantidad_pedidos: int
+    total_bultos: int
+    zonas: list[HojaConsolidado]
+
+
+def consolidado_de_armado(*, fecha: date, zona_id: int | None = None) -> Consolidado:
+    """RN-13: por zona, la suma de las cantidades de cada producto de los pedidos CONFIRMADO
+    y EN_PREPARACION de `fecha`. Calculado en la base, en 2 consultas fijas.
+
+    - Con `zona_id`, una sola hoja aunque no haya pedidos (filas vacías); si la zona no
+      existe, ninguna. Sin zona, una hoja por cada zona con pedidos incluidos, por nombre.
+    - Cada fila: producto, código, nombre, presentación, categoría y bultos, ordenadas por
+      categoría y nombre (como se recorre el depósito). Entran también productos y
+      categorías dados de baja: si están en un pedido, hay que armarlos.
+    - La zona es la copiada en el pedido al confirmarlo, como en el panel y el listado.
+    """
+    pedidos = _filtrar_por_entrega(
+        Pedido.objects.filter(estado__in=ESTADOS_DEL_CONSOLIDADO),
+        fecha_desde=fecha,
+        fecha_hasta=fecha,
+        zona_id=zona_id,
+    )
+    incluido = Q(pedidos__pk__in=pedidos.values("pk"))
+    zonas = Zona.objects.annotate(
+        cantidad_pedidos=Count("pedidos", filter=incluido, distinct=True),
+        total_bultos=Coalesce(Sum("pedidos__items__cantidad", filter=incluido), 0),
+    ).order_by("nombre", "id")
+    zonas = (
+        zonas.filter(pk=zona_id) if zona_id is not None else zonas.filter(cantidad_pedidos__gt=0)
+    )
+    filas = (
+        ItemPedido.objects.filter(pedido__in=pedidos)
+        .values(
+            "pedido__zona",
+            "producto",
+            "producto__codigo",
+            "producto__nombre",
+            "producto__presentacion",
+            "producto__categoria__nombre",
+        )
+        .annotate(bultos=Sum("cantidad"))
+        .order_by("producto__categoria__nombre", "producto__nombre", "producto")
+    )
+    filas_por_zona: dict[int, list[dict]] = {}
+    for fila in filas:
+        filas_por_zona.setdefault(fila["pedido__zona"], []).append(
+            {
+                "producto": fila["producto"],
+                "codigo": fila["producto__codigo"],
+                "nombre": fila["producto__nombre"],
+                "presentacion": fila["producto__presentacion"],
+                "categoria": fila["producto__categoria__nombre"],
+                "bultos": fila["bultos"],
+            }
+        )
+    hojas = [
+        HojaConsolidado(
+            zona=zona,
+            cantidad_pedidos=zona.cantidad_pedidos,
+            total_bultos=zona.total_bultos,
+            filas=filas_por_zona.get(zona.pk, []),
+        )
+        for zona in zonas
+    ]
+    return Consolidado(
+        fecha=fecha,
+        zona=zona_id,
+        cantidad_pedidos=sum(hoja.cantidad_pedidos for hoja in hojas),
+        total_bultos=sum(hoja.total_bultos for hoja in hojas),
+        zonas=hojas,
+    )
