@@ -7,6 +7,7 @@ import { ConfirmacionPage } from '../features/pedidos/ConfirmacionPage'
 import { DetallePedidoPage } from '../features/pedidos/DetallePedidoPage'
 import { ModificarPedidoPage } from '../features/pedidos/ModificarPedidoPage'
 import { NuevoPedidoPage } from '../features/pedidos/NuevoPedidoPage'
+import { ConsolidadoPage } from '../features/panel/ConsolidadoPage'
 import { Inicio } from './Inicio'
 import { LayoutPrivado } from './LayoutPrivado'
 import { rolesConAcceso, type Seccion, type SeccionId, SECCIONES } from './navegacion'
@@ -85,13 +86,12 @@ const rutasDeLaApp: RouteObject[] = [
           </ProtectedRoute>
         ),
       },
-      // Consolidado de armado (HU-16): la pantalla llega en su PR; el panel ya enlaza acá.
-      // El menú marca "Panel" como activo.
+      // Consolidado de armado (HU-16), desde el panel. El menú marca "Panel" como activo.
       {
         path: '/panel/consolidado',
         element: (
           <ProtectedRoute roles={rolesConAcceso('panel')}>
-            <Proximamente titulo="Consolidado de armado" />
+            <ConsolidadoPage />
           </ProtectedRoute>
         ),
       },
