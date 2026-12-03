@@ -26,6 +26,7 @@ antes de calcular. Un momento sin zona horaria es un error de programación.
 feriado se trata como cualquier otro.
 """
 
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -73,6 +74,27 @@ def calcular_fecha_entrega(zona: Zona, momento: datetime) -> date:
             return candidata
     # Inalcanzable con días de 0 a 5 (la base lo exige): dentro de 8 días siempre hay uno.
     raise ValueError(f"Días de reparto inválidos en la zona {zona.nombre}: {zona.dias_reparto}")
+
+
+def hoy_en_cordoba(momento: datetime) -> date:
+    """La fecha de `momento` en hora de Córdoba (a las 23:00 de Córdoba en UTC ya es mañana)."""
+    return _en_cordoba(momento).date()
+
+
+def proximo_reparto(dias_reparto: Iterable[int], desde: date) -> date | None:
+    """El primer día desde `desde` (incluido) que es día de reparto. None si no hay días.
+
+    A diferencia de `calcular_fecha_entrega`, no mira el corte: sirve para saber qué reparto
+    toca organizar (el panel del día), no a qué reparto llega un pedido nuevo.
+    """
+    dias = set(dias_reparto)
+    if not dias:
+        return None
+    for dias_despues in range(7):
+        candidata = desde + timedelta(days=dias_despues)
+        if candidata.weekday() in dias:
+            return candidata
+    raise ValueError(f"Días de reparto inválidos: {sorted(dias)}")
 
 
 def _en_cordoba(momento: datetime) -> datetime:
