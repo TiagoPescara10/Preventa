@@ -1,6 +1,19 @@
 @import 'tailwindcss';
 
 /*
+ * Colores de la marca (los mismos del logo, ver docs/marca.md). El marino tiene
+ * contraste de sobra para texto; el dorado es solo decorativo (filetes y bordes), porque
+ * sobre blanco no llega a 3:1.
+ */
+@theme {
+  --color-marca-marino: #12294b;
+  /* Hover del botón primario: un poco más claro, con 8,9:1 para el texto blanco. */
+  --color-marca-marino-hover: #234a80;
+  --color-marca-petroleo: #1a6f87;
+  --color-marca-dorado: #b08f4f;
+}
+
+/*
  * Impresión (A4). El layout oculta menú y encabezado con print:hidden; acá van las reglas
  * de página y las del consolidado de armado (HU-16).
  */
