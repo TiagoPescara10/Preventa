@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "render.yaml"
       - ".github/workflows/backend.yml"
 
 jobs:
