@@ -1,7 +1,7 @@
 # Blueprint de Render: la API de Preventa. Ver docs/deploy.md.
 #
 # Sin secretos: las variables con `sync: false` se cargan a mano en el dashboard de
-# Render al crear el Blueprint, y SECRET_KEY la genera Render.
+# Render al crear el Blueprint, SECRET_KEY incluida.
 services:
   - type: web
     name: preventa-api
@@ -22,8 +22,10 @@ services:
         value: 3.12.16
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.prod
+      # A mano, no con generateValue: la que genera Render es más corta que los 50
+      # caracteres que exige check --deploy (security.W009) y el build falla.
       - key: SECRET_KEY
-        generateValue: true
+        sync: false
       # Cadena del Session pooler de Supabase (puerto 5432), con la contraseña de la base.
       - key: DATABASE_URL
         sync: false
