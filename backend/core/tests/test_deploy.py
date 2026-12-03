@@ -58,12 +58,18 @@ def test_la_version_de_python_es_la_del_ci(variables):
 
 
 def test_los_secretos_no_tienen_valor_en_el_blueprint(variables):
-    """SECRET_KEY la genera Render; la URL de la base y el origen del frontend se cargan
-    en el dashboard (sync: false)."""
-    assert variables["SECRET_KEY"] == {"key": "SECRET_KEY", "generateValue": True}
+    """SECRET_KEY, la URL de la base y el origen del frontend se cargan en el dashboard
+    (sync: false)."""
+    assert variables["SECRET_KEY"] == {"key": "SECRET_KEY", "sync": False}
     assert variables["DATABASE_URL"] == {"key": "DATABASE_URL", "sync": False}
     assert variables["CSRF_TRUSTED_ORIGINS"] == {"key": "CSRF_TRUSTED_ORIGINS", "sync": False}
     assert "DEMO_PASSWORD" not in variables  # seed_demo se corre a mano (docs/deploy.md)
+
+
+def test_la_secret_key_no_la_genera_render(variables):
+    """generateValue da una clave más corta que los 50 caracteres que exige
+    check --deploy (security.W009): el build de Render falla."""
+    assert "generateValue" not in variables["SECRET_KEY"]
 
 
 def test_ninguna_variable_con_valor_es_un_secreto(variables):
