@@ -478,8 +478,8 @@ PANEL = Grupo(
         ),
         Mutacion(
             "Bultos: cuenta ítems en vez de sumar cantidades",
-            '.annotate(bultos=Sum("cantidad"))',
-            '.annotate(bultos=Count("cantidad"))',
+            '.annotate(bultos=Sum("cantidad"))\n        .values("bultos")',
+            '.annotate(bultos=Count("cantidad"))\n        .values("bultos")',
         ),
         Mutacion(
             "Bultos: sin el filtro de estados",
@@ -572,12 +572,94 @@ PANEL = Grupo(
     ],
 )
 
+CONSOLIDADO = Grupo(
+    archivo="apps/pedidos/selectors.py",
+    tests="apps/pedidos/tests/test_consolidado.py",
+    mutaciones=[
+        Mutacion(
+            "RN-13: cuenta los despachados",
+            "ESTADOS_DEL_CONSOLIDADO = (EstadoPedido.CONFIRMADO, EstadoPedido.EN_PREPARACION)",
+            "ESTADOS_DEL_CONSOLIDADO = (\n    EstadoPedido.CONFIRMADO,\n"
+            "    EstadoPedido.EN_PREPARACION,\n    EstadoPedido.DESPACHADO,\n)",
+        ),
+        Mutacion(
+            "RN-13: deja afuera EN_PREPARACION",
+            "ESTADOS_DEL_CONSOLIDADO = (EstadoPedido.CONFIRMADO, EstadoPedido.EN_PREPARACION)",
+            "ESTADOS_DEL_CONSOLIDADO = (EstadoPedido.CONFIRMADO,)",
+        ),
+        Mutacion(
+            "RN-13: cuenta todos los estados",
+            "Pedido.objects.filter(estado__in=ESTADOS_DEL_CONSOLIDADO)",
+            "Pedido.objects.all()",
+        ),
+        Mutacion(
+            "RN-13: trae también las fechas posteriores",
+            "        fecha_hasta=fecha,\n        zona_id=zona_id,\n    )\n    incluido",
+            "        fecha_hasta=None,\n        zona_id=zona_id,\n    )\n    incluido",
+        ),
+        # Las filas y los totales se agrupan por la zona de cada pedido y las hojas se
+        # filtran por zona: el filtro de zona de los pedidos solo achica la consulta.
+        Mutacion(
+            "RN-13: los pedidos no se filtran por zona",
+            "    if zona_id is not None:\n        pedidos = pedidos.filter(zona_id=zona_id)",
+            "    if False:\n        pedidos = pedidos.filter(zona_id=zona_id)",
+            equivalente=True,
+        ),
+        Mutacion(
+            "Con zona: ignora la zona elegida",
+            "zonas.filter(pk=zona_id) if zona_id is not None",
+            "zonas.filter(pk=zona_id) if False",
+        ),
+        Mutacion(
+            "Sin zona: trae también las zonas sin pedidos",
+            "else zonas.filter(cantidad_pedidos__gt=0)",
+            "else zonas",
+        ),
+        Mutacion(
+            "Hojas sin orden por nombre de zona",
+            '.order_by("nombre", "id")',
+            '.order_by("-id")',
+        ),
+        Mutacion(
+            "Cada hoja trae las filas de todas las zonas",
+            "filas=filas_por_zona.get(zona.pk, [])",
+            "filas=[fila for lista in filas_por_zona.values() for fila in lista]",
+        ),
+        Mutacion(
+            "Cantidad de pedidos sin distinct (cuenta ítems)",
+            'Count("pedidos", filter=incluido, distinct=True)',
+            'Count("pedidos", filter=incluido)',
+        ),
+        Mutacion(
+            "Total de bultos cuenta los pedidos excluidos",
+            'Sum("pedidos__items__cantidad", filter=incluido)',
+            'Sum("pedidos__items__cantidad")',
+        ),
+        Mutacion(
+            "Filas: cuentan ítems en vez de sumar cantidades",
+            '.annotate(bultos=Sum("cantidad"))\n        .order_by(',
+            '.annotate(bultos=Count("cantidad"))\n        .order_by(',
+        ),
+        Mutacion(
+            "Filas: sin orden por categoría",
+            '.order_by("producto__categoria__nombre", "producto__nombre", "producto")',
+            '.order_by("producto__nombre", "producto")',
+        ),
+        Mutacion(
+            "Total general: solo la primera hoja",
+            "total_bultos=sum(hoja.total_bultos for hoja in hojas)",
+            "total_bultos=hojas[0].total_bultos if hojas else 0",
+        ),
+    ],
+)
+
 GRUPOS = {
     "servicios": SERVICIOS,
     "estados": ESTADOS,
     "modificacion": MODIFICACION,
     "fechas": FECHAS,
     "panel": PANEL,
+    "consolidado": CONSOLIDADO,
 }
 
 
