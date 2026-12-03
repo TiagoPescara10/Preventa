@@ -12,8 +12,8 @@ from contextlib import suppress
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
-from rest_framework import serializers, status, viewsets
+from drf_spectacular.utils import extend_schema_view
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.response import Response
@@ -26,7 +26,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from core.permissions import IsAdmin
 from core.seguridad import OrigenConfiable
 
-from . import selectors, services
+from . import esquema, selectors, services
 from .serializers import (
     UsuarioAdminSerializer,
     UsuarioCrearSerializer,
@@ -34,6 +34,8 @@ from .serializers import (
     UsuarioFiltroSerializer,
     UsuarioSerializer,
 )
+
+# La documentación de cada endpoint (Swagger) está en esquema.py.
 from .throttles import DemasiadosIntentos, LoginPorEmail, LoginPorIP
 
 
@@ -55,6 +57,7 @@ def _set_refresh_cookie(response, refresh: str):
     )
 
 
+@extend_schema_view(post=esquema.LOGIN)
 class LoginView(TokenObtainPairView):
     """POST email + password -> {"access": ...} y cookie del refresh.
 
@@ -83,16 +86,13 @@ class LoginView(TokenObtainPairView):
         return response
 
 
+@extend_schema_view(post=esquema.REFRESH)
 class RefreshView(APIView):
     """POST con la cookie del refresh -> nuevo {"access": ...}."""
 
     permission_classes = [OrigenConfiable]
     authentication_classes = []
 
-    @extend_schema(
-        request=None,
-        responses=inline_serializer("AccessToken", {"access": serializers.CharField()}),
-    )
     def post(self, request):
         refresh = request.COOKIES.get(_cookie()["NAME"])
         if not refresh:
@@ -117,13 +117,13 @@ class RefreshView(APIView):
         return response
 
 
+@extend_schema_view(post=esquema.LOGOUT)
 class LogoutView(APIView):
     """POST -> pone el refresh token en la blacklist y borra su cookie."""
 
     permission_classes = [OrigenConfiable]
     authentication_classes = []
 
-    @extend_schema(request=None, responses={204: None})
     def post(self, request):
         refresh = request.COOKIES.get(_cookie()["NAME"])
         if refresh:
@@ -137,21 +137,15 @@ class LogoutView(APIView):
         return response
 
 
+@extend_schema_view(get=esquema.ME)
 class MeView(APIView):
     """GET del usuario autenticado."""
 
-    @extend_schema(responses=UsuarioSerializer)
     def get(self, request):
         return Response(UsuarioSerializer(request.user).data)
 
 
-@extend_schema_view(
-    list=extend_schema(parameters=[UsuarioFiltroSerializer]),
-    create=extend_schema(request=UsuarioCrearSerializer, responses={201: UsuarioAdminSerializer}),
-    partial_update=extend_schema(request=UsuarioEditarSerializer),
-    desactivar=extend_schema(request=None),
-    activar=extend_schema(request=None),
-)
+@extend_schema_view(**esquema.USUARIOS)
 class UsuarioViewSet(viewsets.GenericViewSet):
     """Gestión de usuarios: listar, crear, detalle, editar nombre/rol, activar/desactivar.
 

@@ -4,14 +4,14 @@ Acá no va lógica de negocio.
 """
 
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from core.permissions import IsAdmin, IsOperador, SoloLectura
 
-from . import selectors, services
+from . import esquema, selectors, services
 from .permissions import ClienteVeSoloElSuyo
 from .serializers import (
     ClienteEscrituraSerializer,
@@ -22,14 +22,10 @@ from .serializers import (
     ZonaSerializer,
 )
 
+# La documentación de cada endpoint (Swagger) está en esquema.py.
 
-@extend_schema_view(
-    list=extend_schema(parameters=[ZonaFiltroSerializer]),
-    create=extend_schema(request=ZonaEscrituraSerializer, responses={201: ZonaSerializer}),
-    partial_update=extend_schema(request=ZonaEscrituraSerializer),
-    desactivar=extend_schema(request=None),
-    activar=extend_schema(request=None),
-)
+
+@extend_schema_view(**esquema.ZONAS)
 class ZonaViewSet(viewsets.GenericViewSet):
     """Zonas de reparto: listar, crear, detalle, editar, activar/desactivar.
 
@@ -79,13 +75,7 @@ class ZonaViewSet(viewsets.GenericViewSet):
         return get_object_or_404(selectors.listar_zonas(), pk=pk)
 
 
-@extend_schema_view(
-    list=extend_schema(parameters=[ClienteFiltroSerializer]),
-    create=extend_schema(request=ClienteEscrituraSerializer, responses={201: ClienteSerializer}),
-    partial_update=extend_schema(request=ClienteEscrituraSerializer),
-    desactivar=extend_schema(request=None),
-    activar=extend_schema(request=None),
-)
+@extend_schema_view(**esquema.CLIENTES)
 class ClienteViewSet(viewsets.GenericViewSet):
     """Clientes (comercios): listar, crear, detalle, editar, activar/desactivar.
 

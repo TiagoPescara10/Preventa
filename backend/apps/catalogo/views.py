@@ -4,8 +4,8 @@ Acá no va lógica de negocio.
 """
 
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
-from rest_framework import serializers, status, viewsets
+from drf_spectacular.utils import extend_schema_view
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -13,7 +13,7 @@ from apps.usuarios.models import Rol
 from core.pagination import PaginacionEstandar
 from core.permissions import IsAdmin, IsCliente, IsOperador, SoloLectura
 
-from . import selectors, services
+from . import esquema, selectors, services
 from .serializers import (
     CatalogoFiltroSerializer,
     CatalogoItemConStockSerializer,
@@ -36,15 +36,7 @@ from .serializers import (
 )
 
 
-@extend_schema_view(
-    list=extend_schema(parameters=[CategoriaFiltroSerializer]),
-    create=extend_schema(
-        request=CategoriaEscrituraSerializer, responses={201: CategoriaSerializer}
-    ),
-    partial_update=extend_schema(request=CategoriaEscrituraSerializer),
-    desactivar=extend_schema(request=None),
-    activar=extend_schema(request=None),
-)
+@extend_schema_view(**esquema.CATEGORIAS)
 class CategoriaViewSet(viewsets.GenericViewSet):
     """Categorías de productos: listar, crear, detalle, editar, activar/desactivar.
 
@@ -95,14 +87,7 @@ class CategoriaViewSet(viewsets.GenericViewSet):
         return get_object_or_404(selectors.listar_categorias(), pk=pk)
 
 
-@extend_schema_view(
-    list=extend_schema(parameters=[ProductoFiltroSerializer]),
-    create=extend_schema(request=ProductoEscrituraSerializer, responses={201: ProductoSerializer}),
-    partial_update=extend_schema(request=ProductoEscrituraSerializer),
-    stock=extend_schema(request=StockSerializer),
-    desactivar=extend_schema(request=None),
-    activar=extend_schema(request=None),
-)
+@extend_schema_view(**esquema.PRODUCTOS)
 class ProductoViewSet(viewsets.GenericViewSet):
     """Productos: listar, crear, detalle, editar, actualizar stock, activar/desactivar.
 
@@ -170,15 +155,7 @@ class ProductoViewSet(viewsets.GenericViewSet):
         return get_object_or_404(selectors.listar_productos(), pk=pk)
 
 
-@extend_schema_view(
-    list=extend_schema(parameters=[ListaPreciosFiltroSerializer]),
-    create=extend_schema(
-        request=ListaPreciosEscrituraSerializer, responses={201: ListaPreciosSerializer}
-    ),
-    partial_update=extend_schema(request=ListaPreciosEscrituraSerializer),
-    desactivar=extend_schema(request=None),
-    activar=extend_schema(request=None),
-)
+@extend_schema_view(**esquema.LISTAS)
 class ListaPreciosViewSet(viewsets.GenericViewSet):
     """Listas de precios y sus precios. Todo solo ADMIN.
 
@@ -227,9 +204,7 @@ class ListaPreciosViewSet(viewsets.GenericViewSet):
         lista = services.activar_lista_precios(lista=self._get_lista(pk))
         return Response(ListaPreciosSerializer(lista).data)
 
-    @extend_schema(
-        parameters=[PreciosFiltroSerializer], responses=PrecioDeListaSerializer(many=True)
-    )
+    @esquema.PRECIOS
     @action(detail=True, methods=["get"], pagination_class=PaginacionEstandar)
     def precios(self, request, pk=None):
         """Productos con su precio en la lista (null si no lo tienen), paginado."""
@@ -243,13 +218,7 @@ class ListaPreciosViewSet(viewsets.GenericViewSet):
         page = self.paginate_queryset(productos)
         return self.get_paginated_response(PrecioDeListaSerializer(page, many=True).data)
 
-    @extend_schema(
-        request=GuardarPreciosSerializer,
-        responses=inline_serializer(
-            "PreciosGuardados",
-            {"guardados": serializers.IntegerField(), "quitados": serializers.IntegerField()},
-        ),
-    )
+    @esquema.GUARDAR_PRECIOS
     @precios.mapping.patch
     def guardar_precios(self, request, pk=None):
         """Carga, cambia o quita varios precios a la vez. Si un ítem falla, no se guarda
@@ -267,6 +236,7 @@ class ListaPreciosViewSet(viewsets.GenericViewSet):
         return get_object_or_404(selectors.listar_listas_precios(), pk=pk)
 
 
+@extend_schema_view(**esquema.CATALOGO)
 class CatalogoViewSet(viewsets.GenericViewSet):
     """Catálogo para armar pedidos (HU-08): productos que se pueden pedir con su precio.
 
@@ -281,13 +251,6 @@ class CatalogoViewSet(viewsets.GenericViewSet):
     pagination_class = PaginacionEstandar
     http_method_names = ["get", "head", "options"]
 
-    @extend_schema(
-        parameters=[CatalogoFiltroSerializer],
-        responses=CatalogoItemConStockSerializer(many=True),
-        description="Productos activos, de categoría activa y con precio en la lista. "
-        "`stock_disponible` solo viene para ADMIN y OPERADOR; el CLIENTE recibe "
-        "`hay_stock`.",
-    )
     def list(self, request):
         f = self._filtros(request)
         lista = services.lista_del_catalogo(usuario=request.user, lista=f.get("lista"))
@@ -302,10 +265,6 @@ class CatalogoViewSet(viewsets.GenericViewSet):
         salida = CatalogoItemSerializer if self._es_cliente() else CatalogoItemConStockSerializer
         return self.get_paginated_response(salida(page, many=True).data)
 
-    @extend_schema(
-        parameters=[CatalogoFiltroSerializer(solo_lista=True)],
-        responses=CategoriaResumenSerializer(many=True),
-    )
     @action(detail=False, methods=["get"], pagination_class=None)
     def categorias(self, request):
         """Categorías con al menos un producto visible en el catálogo (para el filtro)."""
@@ -314,7 +273,6 @@ class CatalogoViewSet(viewsets.GenericViewSet):
         categorias = selectors.categorias_del_catalogo(lista)
         return Response(CategoriaResumenSerializer(categorias, many=True).data)
 
-    @extend_schema(responses=ListaDelCatalogoSerializer(many=True))
     @action(detail=False, methods=["get"], pagination_class=None)
     def listas(self, request):
         """Listas de precios para elegir con cuál ver el catálogo (solo ADMIN y OPERADOR).
