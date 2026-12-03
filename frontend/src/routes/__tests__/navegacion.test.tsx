@@ -110,6 +110,15 @@ describe('menu por rol', () => {
     expect(within(encabezado).getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
   })
 
+  it('el encabezado muestra el logo: solo el ícono en celular y completo desde sm', async () => {
+    renderComo('OPERADOR', '/panel')
+
+    const encabezado = await screen.findByRole('banner')
+    const [icono, completo] = within(encabezado).getAllByRole('img', { name: 'Preventa' })
+    expect(icono).toHaveClass('sm:hidden')
+    expect(completo).toHaveClass('hidden', 'sm:block')
+  })
+
   it('a un Cliente le muestra el nombre de su comercio en el encabezado', async () => {
     renderComo('CLIENTE', '/catalogo')
 
@@ -155,6 +164,19 @@ describe('menu por rol', () => {
     const nav = await menuEscritorio()
     expect(within(nav).getByRole('link', { name: 'Zonas' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: 'Panel' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('el item activo va en el marino de la marca y todos tienen foco visible', async () => {
+    renderComo('ADMIN', '/zonas')
+
+    const nav = await menuEscritorio()
+    const activo = within(nav).getByRole('link', { name: 'Zonas' })
+    const otro = within(nav).getByRole('link', { name: 'Panel' })
+    expect(activo).toHaveClass('bg-marca-marino', 'text-white')
+    expect(otro).not.toHaveClass('bg-marca-marino')
+    for (const item of [activo, otro]) {
+      expect(item).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-offset-2')
+    }
   })
 
   it('navegar desde el menu cambia de pagina y de item activo', async () => {

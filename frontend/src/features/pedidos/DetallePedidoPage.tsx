@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router'
 
 import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Spinner'
+import { estiloPrimario } from '../../components/ui/estilos'
 import { traducirError } from '../../lib/errores'
 import type { Pedido, Perspectiva } from '../../types/pedido'
 import { AccionesEstado } from './AccionesEstado'
@@ -36,7 +37,7 @@ function NoEncontrado({ textos }: { textos: Textos }) {
       <p className="mt-2 text-slate-600">{textos.noEncontrado}</p>
       <Link
         to={textos.volver.ruta}
-        className="mt-4 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 sm:min-h-0"
+        className={`mt-4 inline-flex min-h-11 items-center rounded-md px-4 py-2 text-sm font-medium sm:min-h-0 ${estiloPrimario}`}
       >
         Ir a {textos.volver.texto}
       </Link>
@@ -45,10 +46,8 @@ function NoEncontrado({ textos }: { textos: Textos }) {
 }
 
 const enlacePrimario =
-  'inline-flex min-h-11 sm:min-h-0 w-full items-center justify-center rounded-md bg-slate-900 px-4 py-2 ' +
-  'text-sm ' +
-  'font-medium text-white hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-slate-900 ' +
-  'focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto'
+  'inline-flex min-h-11 sm:min-h-0 w-full items-center justify-center rounded-md px-4 py-2 ' +
+  `text-sm font-medium sm:w-auto ${estiloPrimario}`
 
 /** Los cambios del editor que no se guardaron porque pasó el corte (409 de RN-03). */
 function AvisoNoGuardado({ noGuardado }: { noGuardado: NonNullable<EstadoDetalle['noGuardado']> }) {

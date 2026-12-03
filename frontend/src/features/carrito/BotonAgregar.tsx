@@ -1,3 +1,4 @@
+import { estiloPrimario } from '../../components/ui/estilos'
 import type { ItemCatalogo } from '../../types/catalogo'
 import { CANTIDAD_MAXIMA } from './almacenamiento'
 import { useCarrito } from './useCarrito'
@@ -36,7 +37,7 @@ export function BotonAgregar({
         disabled={!item.hay_stock || alMaximo}
         aria-label={`Agregar ${item.nombre} ${textos.agregar}`}
         aria-describedby={enCarrito > 0 ? idEstado : undefined}
-        className="min-h-11 flex-1 rounded-md bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 focus-visible:outline-none disabled:bg-slate-300 disabled:text-slate-600 sm:min-h-0"
+        className={`min-h-11 flex-1 rounded-md px-4 py-2.5 text-sm font-medium disabled:bg-slate-300 disabled:text-slate-600 sm:min-h-0 ${estiloPrimario}`}
       >
         Agregar
       </button>

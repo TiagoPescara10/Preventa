@@ -2,6 +2,12 @@ import { Link, useSearchParams } from 'react-router'
 
 import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Spinner'
+import {
+  estiloPrimario,
+  estiloSeleccionado,
+  filaChips,
+  focoMarino,
+} from '../../components/ui/estilos'
 import { traducirError } from '../../lib/errores'
 import { formatearFecha, formatearMoneda } from '../../lib/format'
 import type { EstadoPedido, PedidoResumen } from '../../types/pedido'
@@ -11,10 +17,9 @@ import { usePedidos } from './queries'
 
 const chip =
   'shrink-0 min-h-11 sm:min-h-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
-  'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none'
+  focoMarino
 
-const enlaceBoton =
-  'inline-flex min-h-11 sm:min-h-0 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700'
+const enlaceBoton = `inline-flex min-h-11 sm:min-h-0 items-center rounded-md px-4 py-2 text-sm font-medium ${estiloPrimario}`
 
 /** Filtro por estado con chips (en el celular se deslizan de costado). */
 function FiltroEstado({
@@ -29,11 +34,7 @@ function FiltroEstado({
     ...ESTADOS_PEDIDO.map((e) => ({ valor: e, texto: NOMBRE_ESTADO[e] })),
   ]
   return (
-    <div
-      role="group"
-      aria-label="Filtrar por estado"
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
-    >
+    <div role="group" aria-label="Filtrar por estado" className={filaChips}>
       {opciones.map(({ valor, texto }) => {
         const activa = estado === valor
         return (
@@ -44,7 +45,7 @@ function FiltroEstado({
             onClick={() => onCambiar(valor)}
             className={`${chip} ${
               activa
-                ? 'bg-slate-900 text-white ring-slate-900'
+                ? `${estiloSeleccionado} ring-marca-marino`
                 : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
             }`}
           >

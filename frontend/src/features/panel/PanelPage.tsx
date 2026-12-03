@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Spinner'
+import { estiloSeleccionado, filaChips, focoMarino } from '../../components/ui/estilos'
 import { traducirError } from '../../lib/errores'
 import { formatearDiaCorto, formatearMoneda } from '../../lib/format'
 import type { ClienteSinPedido, EstadoPedido, Panel } from '../../types/pedido'
@@ -13,7 +14,7 @@ import { TablaPanel } from './TablaPanel'
 
 const chip =
   'shrink-0 min-h-11 sm:min-h-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
-  'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none'
+  focoMarino
 
 const enlaceSecundario =
   'inline-flex min-h-11 sm:min-h-0 items-center justify-center rounded-md bg-white px-4 py-2 text-sm ' +
@@ -64,11 +65,7 @@ function ChipsEstado({
     ...ESTADOS_PEDIDO.map((e) => ({ valor: e, texto: NOMBRE_ESTADO[e], cantidad: porEstado[e] })),
   ]
   return (
-    <div
-      role="group"
-      aria-label="Filtrar por estado"
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
-    >
+    <div role="group" aria-label="Filtrar por estado" className={filaChips}>
       {opciones.map(({ valor, texto, cantidad }) => {
         const activa = estado === valor
         return (
@@ -79,7 +76,7 @@ function ChipsEstado({
             onClick={() => onCambiar(valor)}
             className={`${chip} ${
               activa
-                ? 'bg-slate-900 text-white ring-slate-900'
+                ? `${estiloSeleccionado} ring-marca-marino`
                 : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
             }`}
           >
