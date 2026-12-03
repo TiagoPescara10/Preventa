@@ -269,6 +269,9 @@ class PedidoResumenSerializer(serializers.ModelSerializer):
     """Un renglón del listado de pedidos."""
 
     comercio = serializers.CharField(source="cliente.nombre_fantasia", read_only=True)
+    zona = serializers.CharField(
+        source="zona.nombre", read_only=True, help_text="Zona copiada en el pedido al confirmarlo"
+    )
     cantidad_items = serializers.IntegerField(read_only=True)
 
     class Meta:
@@ -278,6 +281,7 @@ class PedidoResumenSerializer(serializers.ModelSerializer):
             "numero",
             "cliente",
             "comercio",
+            "zona",
             "fecha_entrega",
             "estado",
             "total",
