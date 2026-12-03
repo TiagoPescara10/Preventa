@@ -213,6 +213,8 @@ class PedidoSerializer(serializers.ModelSerializer):
     """Detalle de un pedido: ítems, historial de estados, modificaciones y corte.
 
     - `corte`: hasta cuándo se puede modificar o cancelar (RN-03), en hora de Córdoba.
+    - `zona` y `monto_minimo`: los de la zona copiada en el pedido, que es el mínimo que
+      exige la RN-01 al modificarlo (para la barra de mínimo del editor).
     - `puede_modificar`: si todavía se pueden cambiar los ítems (CONFIRMADO y antes del
       corte; igual para los tres roles).
     - `puede_cancelar`: si el usuario del request lo puede cancelar: antes del corte
@@ -222,6 +224,10 @@ class PedidoSerializer(serializers.ModelSerializer):
     """
 
     comercio = serializers.CharField(source="cliente.nombre_fantasia", read_only=True)
+    zona = serializers.CharField(source="zona.nombre", read_only=True)
+    monto_minimo = serializers.DecimalField(
+        source="zona.monto_minimo", max_digits=12, decimal_places=2, read_only=True
+    )
     corte = serializers.SerializerMethodField()
     puede_modificar = serializers.SerializerMethodField()
     puede_cancelar = serializers.SerializerMethodField()
@@ -236,6 +242,8 @@ class PedidoSerializer(serializers.ModelSerializer):
             "numero",
             "cliente",
             "comercio",
+            "zona",
+            "monto_minimo",
             "fecha_entrega",
             "corte",
             "puede_modificar",

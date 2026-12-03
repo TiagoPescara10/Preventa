@@ -1,151 +1,21 @@
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 
 import { AlertaError } from '../../components/ui/AlertaError'
 import { Button } from '../../components/ui/Button'
-import { estiloControl } from '../../components/ui/estilos'
 import { Spinner } from '../../components/ui/Spinner'
 import { traducirError } from '../../lib/errores'
 import { formatearFecha, formatearFechaHora, formatearMoneda } from '../../lib/format'
 import type { Pedido, Perspectiva, ProximaEntrega } from '../../types/pedido'
 import { useCrearPedido, useProximaEntrega } from '../pedidos/queries'
-import { aCentavos, CANTIDAD_MAXIMA, CANTIDAD_MINIMA, type LineaCarrito } from './almacenamiento'
+import { BarraMinimo } from './BarraMinimo'
+import { LineaPedido } from './LineaPedido'
 import { useCarrito } from './useCarrito'
-
-export const MENSAJE_CANTIDAD = `Ingresá un número entero de ${CANTIDAD_MINIMA} a ${CANTIDAD_MAXIMA}.`
 
 /** Lo que la pantalla de confirmación recibe al navegar (además del id en la URL). */
 export interface EstadoConfirmacion {
   /** Fecha de entrega que el carrito mostraba al confirmar, para avisar si cambió (RN-02). */
   fechaEsperada?: string
-}
-
-function leerCantidad(texto: string): number | null {
-  if (!/^\d+$/.test(texto.trim())) return null
-  const n = Number(texto)
-  return n >= CANTIDAD_MINIMA && n <= CANTIDAD_MAXIMA ? n : null
-}
-
-const botonCantidad =
-  'flex size-10 items-center justify-center rounded-md bg-white text-lg font-semibold ' +
-  'text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50 focus-visible:ring-2 ' +
-  'focus-visible:ring-slate-900 focus-visible:outline-none disabled:opacity-40'
-
-interface PropsLinea {
-  linea: LineaCarrito
-  error?: string
-  onCantidad: (cantidad: number) => void
-  onQuitar: () => void
-  onValidez: (valida: boolean) => void
-}
-
-/** Un renglón: cantidad con − / + o escribiéndola, quitar y subtotal estimado. */
-function Linea({ linea, error, onCantidad, onQuitar, onValidez }: PropsLinea) {
-  // Texto que se está escribiendo; null cuando coincide con la cantidad guardada.
-  const [borrador, setBorrador] = useState<string | null>(null)
-  const id = useId()
-  const idError = `${id}-error`
-  const idCantidad = `${id}-cantidad`
-  const invalida = borrador !== null
-  const subtotal = (aCentavos(linea.precio) * linea.cantidad) / 100
-
-  function escribir(texto: string) {
-    const cantidad = leerCantidad(texto)
-    if (cantidad === null) {
-      setBorrador(texto)
-      onValidez(false)
-    } else {
-      setBorrador(null)
-      onValidez(true)
-      onCantidad(cantidad)
-    }
-  }
-
-  function sumar(delta: number) {
-    setBorrador(null)
-    onValidez(true)
-    onCantidad(linea.cantidad + delta)
-  }
-
-  const mensajes = [invalida ? MENSAJE_CANTIDAD : null, error ?? null].filter(Boolean)
-
-  return (
-    <li
-      aria-labelledby={`${id}-nombre`}
-      className={`rounded-lg bg-white p-4 ring-1 ${error ? 'ring-2 ring-red-300' : 'ring-slate-200'}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p id={`${id}-nombre`} className="font-semibold text-slate-900">
-            {linea.nombre}
-          </p>
-          <p className="text-sm text-slate-600">
-            {linea.presentacion} · <span className="text-slate-500">{linea.codigo}</span>
-          </p>
-          <p className="text-sm text-slate-600">{formatearMoneda(linea.precio)} c/u</p>
-        </div>
-        <button
-          type="button"
-          onClick={onQuitar}
-          aria-label={`Quitar ${linea.nombre} del pedido`}
-          className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:outline-none"
-        >
-          Quitar
-        </button>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={botonCantidad}
-            onClick={() => sumar(-1)}
-            disabled={!invalida && linea.cantidad <= CANTIDAD_MINIMA}
-            aria-label={`Restar un bulto de ${linea.nombre}`}
-          >
-            −
-          </button>
-          <label htmlFor={idCantidad} className="sr-only">
-            Cantidad de {linea.nombre}
-          </label>
-          <input
-            id={idCantidad}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            className={`${estiloControl} w-20 text-center tabular-nums`}
-            value={borrador ?? String(linea.cantidad)}
-            onChange={(e) => escribir(e.target.value)}
-            aria-invalid={invalida || Boolean(error)}
-            aria-describedby={mensajes.length ? idError : undefined}
-          />
-          <button
-            type="button"
-            className={botonCantidad}
-            onClick={() => sumar(1)}
-            disabled={!invalida && linea.cantidad >= CANTIDAD_MAXIMA}
-            aria-label={`Sumar un bulto de ${linea.nombre}`}
-          >
-            +
-          </button>
-        </div>
-        <p className="text-right">
-          <span className="block text-xs text-slate-500">Subtotal estimado</span>
-          <span className="font-semibold text-slate-900 tabular-nums">
-            {formatearMoneda(subtotal)}
-          </span>
-        </p>
-      </div>
-
-      {mensajes.length > 0 && (
-        <div id={idError} role="alert" className="mt-2 space-y-1 text-sm text-red-700">
-          {mensajes.map((m) => (
-            <p key={m}>{m}</p>
-          ))}
-        </div>
-      )}
-    </li>
-  )
 }
 
 /** Textos que cambian según quién arma el pedido: el comercio o la distribuidora. */
@@ -154,8 +24,6 @@ const TEXTOS = {
     llega: 'Si confirmás ahora, tu pedido llega el',
     modificable: 'Vas a poder modificarlo o cancelarlo hasta el',
     yaTiene: (_comercio: string, numero: string) => `Ya tenés el pedido ${numero} para esa fecha.`,
-    faltan: 'Te faltan',
-    llegaste: 'Llegaste al pedido mínimo de',
     bloqueoPedido: 'Ya tenés un pedido para esta entrega.',
     bloqueoMinimo: 'Todavía no llegás al pedido mínimo.',
     estimados:
@@ -166,8 +34,6 @@ const TEXTOS = {
     modificable: 'Se va a poder modificar o cancelar hasta el',
     yaTiene: (comercio: string, numero: string) =>
       `${comercio} ya tiene el pedido ${numero} para esa fecha.`,
-    faltan: 'Faltan',
-    llegaste: 'Llega al pedido mínimo de',
     bloqueoPedido: 'El cliente ya tiene un pedido para esta entrega.',
     bloqueoMinimo: 'Todavía no llega al pedido mínimo.',
     estimados: 'Los precios son estimados: el total final se calcula al confirmar.',
@@ -175,52 +41,6 @@ const TEXTOS = {
 } satisfies Record<Perspectiva, unknown>
 
 type Textos = (typeof TEXTOS)[Perspectiva]
-
-/** Barra de pedido mínimo con el faltante (RN-01). */
-function BarraMinimo({
-  total,
-  entrega,
-  textos,
-}: {
-  total: number
-  entrega: ProximaEntrega
-  textos: Textos
-}) {
-  const minimo = Number(entrega.monto_minimo)
-  if (minimo <= 0) return null
-  const faltante = Math.max(0, minimo - total)
-  const porcentaje = Math.min(100, Math.round((total / minimo) * 100))
-  return (
-    <div className="space-y-1">
-      <div
-        role="progressbar"
-        aria-label="Pedido mínimo"
-        aria-valuemin={0}
-        aria-valuemax={minimo}
-        aria-valuenow={Math.min(total, minimo)}
-        aria-valuetext={`${formatearMoneda(Math.min(total, minimo))} de ${formatearMoneda(minimo)}`}
-        className="h-2 overflow-hidden rounded-full bg-slate-200"
-      >
-        <div
-          className={`h-full rounded-full ${faltante > 0 ? 'bg-amber-500' : 'bg-emerald-600'}`}
-          style={{ width: `${porcentaje}%` }}
-        />
-      </div>
-      <p className="text-sm text-slate-700">
-        {faltante > 0 ? (
-          <>
-            {textos.faltan} <strong>{formatearMoneda(faltante)}</strong> para el pedido mínimo de{' '}
-            {formatearMoneda(minimo)} de {entrega.zona}.
-          </>
-        ) : (
-          <>
-            {textos.llegaste} {formatearMoneda(minimo)}.
-          </>
-        )}
-      </p>
-    </div>
-  )
-}
 
 /** Fecha de entrega, hasta cuándo se puede modificar (RN-02) y pedido existente (RN-04). */
 function AvisoEntrega({
@@ -408,7 +228,7 @@ export function ArmadoPedido({
 
           <ul aria-label="Productos del pedido" className="space-y-3">
             {lineas.map((linea) => (
-              <Linea
+              <LineaPedido
                 key={linea.producto}
                 linea={linea}
                 error={erroresLinea[linea.producto]}
@@ -430,7 +250,12 @@ export function ArmadoPedido({
           <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] lg:static lg:rounded-lg lg:border-0 lg:shadow-none lg:ring-1 lg:ring-slate-200">
             <div className="mx-auto max-w-3xl space-y-3">
               {datosEntrega && (
-                <BarraMinimo total={totalEstimado} entrega={datosEntrega} textos={textos} />
+                <BarraMinimo
+                  total={totalEstimado}
+                  minimo={datosEntrega.monto_minimo}
+                  zona={datosEntrega.zona}
+                  perspectiva={perspectiva}
+                />
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p>

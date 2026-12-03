@@ -7,7 +7,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useDebounce } from '../../hooks/useDebounce'
 import { traducirError } from '../../lib/errores'
-import { BotonAgregar } from '../carrito/BotonAgregar'
+import { BotonAgregar, type DestinoAgregar } from '../carrito/BotonAgregar'
 import type { ListaDelCatalogo } from '../../types/catalogo'
 import { useCatalogo, useCategoriasCatalogo, useListasCatalogo } from './queries'
 import { TarjetaProducto } from './TarjetaProducto'
@@ -82,6 +82,8 @@ interface PropsProductos {
    * propio carrito.
    */
   conCarrito?: boolean
+  /** Textos del botón "Agregar": al carrito (por defecto) o al pedido que se modifica. */
+  destino?: DestinoAgregar
 }
 
 /**
@@ -93,6 +95,7 @@ export function ProductosDelCatalogo({
   esCliente,
   esAdmin,
   conCarrito = esCliente,
+  destino,
 }: PropsProductos) {
   const [busqueda, setBusqueda] = useState('')
   const [categoria, setCategoria] = useState<number | null>(null)
@@ -220,7 +223,7 @@ export function ProductosDelCatalogo({
               <li key={item.id}>
                 <TarjetaProducto
                   item={item}
-                  acciones={conCarrito ? <BotonAgregar item={item} /> : undefined}
+                  acciones={conCarrito ? <BotonAgregar item={item} destino={destino} /> : undefined}
                 />
               </li>
             ))}

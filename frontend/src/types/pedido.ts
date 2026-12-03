@@ -26,24 +26,54 @@ export interface CambioDeEstado {
   motivo: string
 }
 
+/** Un producto cuya cantidad cambió en una modificación. Nuevo: `antes` 0; quitado: `despues` 0. */
+export interface CambioDeCantidad {
+  producto: number
+  nombre: string
+  antes: number
+  despues: number
+}
+
+/** Una modificación de los ítems (HU-12): quién, cuándo, totales y qué cambió. */
+export interface ModificacionPedido {
+  /** Fecha y hora ISO. */
+  fecha: string
+  /** Nombre de quien lo modificó. */
+  usuario: string
+  total_anterior: string
+  total_nuevo: string
+  cambios: CambioDeCantidad[]
+}
+
 /** Detalle de un pedido (GET /pedidos/{id}/ y respuesta de POST /pedidos/). */
 export interface Pedido {
   id: number
   numero: string
   cliente: number
   comercio: string
+  /** Zona copiada en el pedido. */
+  zona: string
+  /** Mínimo de esa zona: el que exige la RN-01 al modificar. Decimal con punto. */
+  monto_minimo: string
   /** YYYY-MM-DD */
   fecha_entrega: string
   /** Hasta cuándo se puede modificar o cancelar (RN-03), ISO con zona horaria. */
   corte: string
   /** CONFIRMADO y antes del corte. */
   puede_modificar: boolean
+  /**
+   * Si quien lo mira lo puede cancelar: antes del corte, los tres roles; pasado el corte o
+   * en preparación, solo ADMIN y con motivo (RN-11).
+   */
+  puede_cancelar: boolean
   estado: EstadoPedido
   /** Calculado por el servidor (RN-08). */
   total: string
   observaciones: string
   items: ItemPedido[]
   historial: CambioDeEstado[]
+  /** De la más vieja a la más nueva. */
+  modificaciones: ModificacionPedido[]
 }
 
 /**

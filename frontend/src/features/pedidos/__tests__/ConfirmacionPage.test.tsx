@@ -24,9 +24,12 @@ const PEDIDO: Pedido = {
   numero: 'A-1001',
   cliente: 5,
   comercio: 'Almacén Doña Rosa',
+  zona: 'Zona Norte',
+  monto_minimo: '50000.00',
   fecha_entrega: '2026-12-08',
   corte: '2026-12-07T18:00:00-03:00',
   puede_modificar: true,
+  puede_cancelar: true,
   estado: 'CONFIRMADO',
   total: '97000.00',
   observaciones: '',
@@ -42,6 +45,7 @@ const PEDIDO: Pedido = {
     },
   ],
   historial: [],
+  modificaciones: [],
 }
 
 const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig

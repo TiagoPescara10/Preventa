@@ -653,6 +653,20 @@ def _se_puede(accion):
         return False
 
 
+def test_el_detalle_trae_el_minimo_de_la_zona_del_pedido_que_es_el_que_exige_rn01(e):
+    # El comercio se muda a una zona con otro mínimo: el pedido sigue en Zona Norte.
+    sur = ZonaFactory(nombre="Zona Sur", monto_minimo=Decimal("10000"))
+    Cliente.objects.filter(pk=e.cliente.pk).update(zona=sur)
+    e.pedido.refresh_from_db()
+
+    detalle = PedidoSerializer(e.pedido, context={"ahora": LUNES_10, "usuario": e.usuario}).data
+
+    assert (detalle["zona"], detalle["monto_minimo"]) == ("Zona Norte", "150000.00")
+    # Y es el que se aplica: bajar de $150.000 se rechaza aunque la zona nueva pida $10.000.
+    with falla("RN-01"):
+        modificar(e, [item(e.yerba, 3)])
+
+
 @pytest.mark.parametrize("momento", [LUNES_10, EN_EL_CORTE], ids=["antes", "en-el-corte"])
 @pytest.mark.parametrize("estado", list(EstadoPedido))
 @pytest.mark.parametrize("rol", ROLES)
