@@ -1,6 +1,6 @@
 # Estrategia de pruebas
 
-Cómo se prueban las reglas de negocio de pedidos (HU-09): qué casos se eligieron y por qué, cómo se prueba la concurrencia y cómo se comprobó que los tests detectan errores (pruebas de mutación). Cubre `apps/pedidos/fechas.py` (RN-02) y `apps/pedidos/services.py` (`crear_pedido`, el cambio de estado de HU-13 y la modificación y cancelación de HU-12 y HU-14) y el panel de pedidos del día de HU-15 (`selectors.py`).
+Cómo se prueban las reglas de negocio de pedidos (HU-09): qué casos se eligieron y por qué, cómo se prueba la concurrencia y cómo se comprobó que los tests detectan errores (pruebas de mutación). Cubre `apps/pedidos/fechas.py` (RN-02) y `apps/pedidos/services.py` (`crear_pedido`, el cambio de estado de HU-13 y la modificación y cancelación de HU-12 y HU-14) el panel de pedidos del día de HU-15 y el consolidado de armado de HU-16 (RN-13), los dos en `selectors.py`.
 
 ## Cómo se corren
 
@@ -22,12 +22,13 @@ Los tests usan PostgreSQL (puerto 5433 en desarrollo): los bloqueos `select_for_
 | `tests/test_cambiar_estado.py` | `cambiar_estado` y `cambiar_estado_masivo` (RN-10 y devolución de stock de RN-06): cada transición válida e inválida, permisos, masivo todo o nada, concurrencia y los endpoints `/estado/` y `/estado-masivo/` | 77 |
 | `tests/test_modificar_cancelar.py` | `modificar_pedido` y `cancelar_pedido`: RN-03 y RN-11 por rol y alrededor del corte, lo que se reaplica de crear (RN-01, RN-05, RN-06, RN-07, RN-08, RN-09), atomicidad, concurrencia, que `puede_modificar` y `puede_cancelar` del detalle digan lo mismo que los servicios, y los endpoints `/items/` y `/cancelar/` | 125 |
 | `tests/test_panel.py` | Panel del día (HU-15): cada indicador (cantidad, monto, bultos, por estado), cada filtro (fecha, zona, estado), los comercios que no pidieron, la fecha por defecto (próximo reparto, en hora de Córdoba), el endpoint `/panel/`, permisos y cantidad de consultas | 63 |
+| `tests/test_consolidado.py` | Consolidado de armado (HU-16, RN-13): suma por producto, estados que entran y que no, otras fechas y zonas, una hoja por zona, orden de las filas por categoría y nombre, consolidado vacío, fecha por defecto, el endpoint `/consolidado/`, permisos y cantidad de consultas | 37 |
 | `tests/test_pedido_operador.py` | HU-11: ADMIN y OPERADOR cargan un pedido a nombre de un comercio, con las mismas reglas y respuestas que si lo mandara el comercio | 38 |
 | `tests/test_api.py` | `POST /api/v1/pedidos/`: formato de la respuesta, status, código e ítem de cada error, permisos | 22 |
 | `tests/test_models.py` | Restricciones de la base (respaldo de RN-04, RN-07, RN-08, RN-10 y RN-14) | 50 |
 | `tests/test_services.py` | Numeración correlativa (RN-14), incluida la concurrencia | 5 |
 | `tests/test_admin.py` | El admin de Django es de solo lectura | 6 |
-| `core/tests/test_matriz_permisos.py` | Cada endpoint × cada rol (incluidas las filas "crear pedido", "avanzar estado", "modificar", "cancelar" y "ver panel") | — |
+| `core/tests/test_matriz_permisos.py` | Cada endpoint × cada rol (incluidas las filas "crear pedido", "avanzar estado", "modificar", "cancelar", "ver panel" y "ver consolidado") | — |
 
 Los tests de reglas se nombran `test_rnXX_...` para encontrarlos por código. Las restricciones de la base se prueban con `.create()` sin `full_clean()`, así lo que se rechaza lo rechaza la base misma y no la validación de Django.
 
@@ -120,12 +121,13 @@ El script `backend/scripts/mutaciones.py` aplica cada mutación reemplazando un 
 
 ```bash
 cd backend
-.venv/bin/python scripts/mutaciones.py                  # todos los grupos: unos 5 min 30 s
+.venv/bin/python scripts/mutaciones.py                  # todos los grupos: unos 6 min
 .venv/bin/python scripts/mutaciones.py servicios        # crear_pedido: unos 3 min 50 s
 .venv/bin/python scripts/mutaciones.py estados          # cambio de estado: 1 min
 .venv/bin/python scripts/mutaciones.py modificacion     # modificar y cancelar: unos 2 min 20 s
 .venv/bin/python scripts/mutaciones.py fechas           # fecha de entrega: menos de 1 min
 .venv/bin/python scripts/mutaciones.py panel            # panel del día: 1 min
+.venv/bin/python scripts/mutaciones.py consolidado      # consolidado de armado: 40 s
 .venv/bin/python scripts/mutaciones.py estados fechas   # varios grupos
 .venv/bin/python scripts/mutaciones.py -m "RN-11"       # solo las que tienen ese texto en el nombre
 .venv/bin/python scripts/mutaciones.py --listar         # grupos y nombres, sin correr nada
@@ -134,7 +136,7 @@ cd backend
 
 - **Salida:** imprime en Markdown las tablas de esta sección, listas para pegar acá. El avance de cada mutación sale por la salida de errores.
 - **Código de salida:** termina con código 1 si alguna mutación no equivalente no hace fallar ningún test, y lista cuáles son.
-- **Tests de cada grupo:** cada grupo corre solo los tests de su app o de su archivo (`apps/pedidos`, `test_cambiar_estado.py`, `test_modificar_cancelar.py`, `test_fechas.py`, `test_panel.py`), no toda la suite.
+- **Tests de cada grupo:** cada grupo corre solo los tests de su app o de su archivo (`apps/pedidos`, `test_cambiar_estado.py`, `test_modificar_cancelar.py`, `test_fechas.py`, `test_panel.py`, `test_consolidado.py`), no toda la suite.
 - **Workers:** cada worker trabaja sobre su propia copia del backend en un directorio temporal y con su propia base de tests. Dos workers nunca mutan el mismo archivo, y los tests de concurrencia de uno no ven los datos de otro.
 - **Base de tests:** al arrancar se crea una base plantilla y se migra una sola vez. Antes de cada corrida, la base del worker se clona de esa plantilla (`CREATE DATABASE ... TEMPLATE`, menos de un segundo) y pytest la usa con `--reuse-db`. No se reutiliza la base de la corrida anterior porque los tests con `transaction=True` vacían las tablas al terminar, incluidos los datos que cargan las migraciones; con `--reuse-db` solo, `test_la_migracion_deja_el_contador_listo_para_el_a_1001` falla.
 - **Chequeos previos:** antes de empezar comprueba que cada fragmento aparece una sola vez en el archivo. Si cambiás el código y un fragmento ya no coincide, el script avisa cuál es: actualizá esa mutación en el script. Los tests de cada grupo se corren también sin mutaciones, a la par de las primeras mutaciones; si alguno falla, la corrida se corta sin informar resultados. El control de un grupo se saltea si sus tests ya están dentro de los de otro grupo elegido: los de `estados`, `modificacion` y `fechas` están dentro de `apps/pedidos`.
@@ -157,7 +159,7 @@ Antes, por grupo, se estimaba multiplicando lo que tarda una corrida de sus test
 
 La mayor parte de la mejora viene de `-x`. Cuando una mutación se detecta, pytest corta en el primer test que falla, y pytest-django deja los tests con `transaction=True`, los más lentos, para el final. Con más de 2 workers la corrida se vuelve más lenta: cada pytest usa un núcleo y Postgres compite por los mismos 4.
 
-Las corridas con 1, 2 y 3 workers dieron exactamente las mismas tablas, con el mismo primer test en cada mutación. Con el grupo `panel` (HU-15) son 89 mutaciones, y la corrida completa con 2 workers tarda 5 min 28 s.
+Las corridas con 1, 2 y 3 workers dieron exactamente las mismas tablas, con el mismo primer test en cada mutación. Con el grupo `panel` (HU-15) eran 89 mutaciones, y la corrida completa con 2 workers tardaba 5 min 28 s. El grupo `consolidado` (HU-16) suma 14 más, que solo tardan unos 40 s.
 
 ### `crear_pedido` (`services.py`), contra los 504 tests de `apps/pedidos`
 
@@ -284,6 +286,27 @@ La última mutación es **equivalente**: no cambia el comportamiento, así que n
 | Hoy en UTC y no en hora de Córdoba | Sí | `test_panel.py::test_hoy_es_la_fecha_en_hora_de_cordoba` |
 
 Las 22 mutaciones hacen fallar al menos un test. El grupo solo tarda unos 55 segundos.
+
+### Consolidado de armado (`selectors.py`), contra los 37 tests de `test_consolidado.py`
+
+| Mutación | Detectada | Primer test que la detecta |
+| --- | --- | --- |
+| RN-13: cuenta los despachados | Sí | `test_consolidado.py::test_rn13_cancelados_despachados_entregados_y_no_entregados_no_entran[DESPACHADO]` |
+| RN-13: deja afuera EN_PREPARACION | Sí | `test_consolidado.py::test_rn13_confirmado_y_en_preparacion_entran[EN_PREPARACION]` |
+| RN-13: cuenta todos los estados | Sí | `test_consolidado.py::test_rn13_cancelados_despachados_entregados_y_no_entregados_no_entran[CANCELADO]` |
+| RN-13: trae también las fechas posteriores | Sí | `test_consolidado.py::test_rn13_excluye_otras_fechas` |
+| RN-13: los pedidos no se filtran por zona | No (equivalente) | — |
+| Con zona: ignora la zona elegida | Sí | `test_consolidado.py::test_rn13_vacio_con_zona_es_una_hoja_sin_filas` |
+| Sin zona: trae también las zonas sin pedidos | Sí | `test_consolidado.py::test_rn13_vacio_sin_zona_no_trae_hojas` |
+| Hojas sin orden por nombre de zona | Sí | `test_consolidado.py::test_sin_zona_hay_una_hoja_por_zona_con_pedidos_ordenadas_por_nombre` |
+| Cada hoja trae las filas de todas las zonas | Sí | `test_consolidado.py::test_sin_zona_hay_una_hoja_por_zona_con_pedidos_ordenadas_por_nombre` |
+| Cantidad de pedidos sin distinct (cuenta ítems) | Sí | `test_consolidado.py::test_cada_hoja_tiene_sus_pedidos_y_bultos_y_el_total_suma_las_hojas` |
+| Total de bultos cuenta los pedidos excluidos | Sí | `test_consolidado.py::test_rn13_cancelados_despachados_entregados_y_no_entregados_no_entran[CANCELADO]` |
+| Filas: cuentan ítems en vez de sumar cantidades | Sí | `test_consolidado.py::test_rn13_ejemplo_dos_pedidos_con_2_y_4_bultos_de_yerba_dan_6` |
+| Filas: sin orden por categoría | Sí | `test_consolidado.py::test_las_filas_van_por_categoria_y_nombre` |
+| Total general: solo la primera hoja | Sí | `test_consolidado.py::test_cada_hoja_tiene_sus_pedidos_y_bultos_y_el_total_suma_las_hojas` |
+
+Las 13 mutaciones no equivalentes hacen fallar al menos un test. "Los pedidos no se filtran por zona" es **equivalente**: las filas y los totales se agrupan por la zona de cada pedido y las hojas ya se filtran por la zona elegida, así que ese filtro solo achica la consulta. Se deja para que quede escrito. El grupo solo tarda unos 40 segundos.
 
 ## Lo que no se cubre y por qué
 

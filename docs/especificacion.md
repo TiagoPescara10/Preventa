@@ -239,11 +239,23 @@ Supuestos comunes: la hora de referencia es la de Córdoba (`America/Argentina/C
 
 ### RN-13 · Consolidado de armado
 
-**Regla.** Para una zona y una fecha de entrega, el consolidado suma la cantidad de cada producto de los pedidos CONFIRMADO y EN\_PREPARACION. Los cancelados no cuentan.
+**Regla.** Para una zona y una fecha de entrega, el consolidado suma la cantidad de cada producto de los pedidos CONFIRMADO y EN\_PREPARACION. No cuentan los cancelados ni los que ya salieron del depósito (DESPACHADO, ENTREGADO y NO\_ENTREGADO).
+
+**Endpoint.** `GET /api/v1/pedidos/consolidado/?fecha=&zona=`, solo para Administrador y Operador (HU-16). La respuesta es una hoja por zona, para imprimir:
+
+- Con `zona`, devuelve esa sola hoja, aunque esté vacía.
+- Sin zona, devuelve una hoja por cada zona con pedidos incluidos, ordenadas por nombre.
+
+Cada hoja trae sus filas (producto, código, nombre, presentación, categoría y bultos), la cantidad de pedidos incluidos y el total de bultos. Las filas van ordenadas por categoría y nombre, que es como se recorre el depósito. La respuesta también trae la cantidad de pedidos y el total de bultos de todas las hojas.
+
+- Sin fecha, se usa el próximo reparto, igual que en el panel.
+- La zona es la copiada en el pedido al confirmarlo.
+- Entran también los productos y las categorías dados de baja que ya están en un pedido.
+- Se calcula en la base con agregaciones, en dos consultas fijas.
 
 **Ejemplo.** Dos pedidos del martes en Zona Norte con 2 y 4 bultos de yerba dan 6 bultos de yerba en el consolidado.
 
-**Tests.** Suma correcta por producto · excluye cancelados y otras zonas o fechas · consolidado vacío devuelve lista vacía.
+**Tests.** Suma correcta por producto · excluye cancelados y otras zonas o fechas · consolidado vacío devuelve lista vacía (con zona, una hoja con `filas` vacía; sin zona, `zonas` vacía).
 
 ### RN-14 · Numeración de pedidos
 
