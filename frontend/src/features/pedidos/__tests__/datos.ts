@@ -52,6 +52,7 @@ export function resumen(id: number, extra: Partial<PedidoResumen> = {}): PedidoR
     numero: `A-${1000 + id}`,
     cliente: 5,
     comercio: 'Almacén Doña Rosa',
+    zona: 'Norte',
     fecha_entrega: '2026-12-08',
     estado: 'CONFIRMADO',
     total: '97000.00',
