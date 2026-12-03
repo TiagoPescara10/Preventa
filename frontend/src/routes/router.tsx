@@ -3,15 +3,28 @@ import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
 import { Proximamente } from '../components/ui/Proximamente'
 import { LoginPage } from '../features/auth/LoginPage'
 import { CarritoProvider } from '../features/carrito/CarritoProvider'
-import { ConfirmacionPage } from '../features/pedidos/ConfirmacionPage'
-import { DetallePedidoPage } from '../features/pedidos/DetallePedidoPage'
-import { ModificarPedidoPage } from '../features/pedidos/ModificarPedidoPage'
-import { NuevoPedidoPage } from '../features/pedidos/NuevoPedidoPage'
-import { ConsolidadoPage } from '../features/panel/ConsolidadoPage'
+import { diferida } from './cargaDiferida'
 import { Inicio } from './Inicio'
 import { LayoutPrivado } from './LayoutPrivado'
 import { rolesConAcceso, type Seccion, type SeccionId, SECCIONES } from './navegacion'
 import { ProtectedRoute } from './ProtectedRoute'
+
+// Pantallas que se descargan al entrar (el login y el inicio van en el bundle inicial).
+const ConfirmacionPage = diferida(() =>
+  import('../features/pedidos/ConfirmacionPage').then((m) => m.ConfirmacionPage),
+)
+const DetallePedidoPage = diferida(() =>
+  import('../features/pedidos/DetallePedidoPage').then((m) => m.DetallePedidoPage),
+)
+const ModificarPedidoPage = diferida(() =>
+  import('../features/pedidos/ModificarPedidoPage').then((m) => m.ModificarPedidoPage),
+)
+const NuevoPedidoPage = diferida(() =>
+  import('../features/pedidos/NuevoPedidoPage').then((m) => m.NuevoPedidoPage),
+)
+const ConsolidadoPage = diferida(() =>
+  import('../features/panel/ConsolidadoPage').then((m) => m.ConsolidadoPage),
+)
 
 /** Una ruta por sección, protegida con los roles que la tienen en su menú. */
 const rutasDeSecciones: RouteObject[] = (Object.keys(SECCIONES) as SeccionId[]).map((id) => {

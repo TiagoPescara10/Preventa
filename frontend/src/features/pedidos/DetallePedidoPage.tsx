@@ -13,7 +13,7 @@ import { avisoDeBloqueo, describirCambio, type EstadoDetalle } from './modificac
 import { usePedido } from './queries'
 
 const volver =
-  'inline-flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline'
+  '-my-3 inline-flex items-center gap-1 py-3 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline'
 
 const SEGUN_PERSPECTIVA = {
   cliente: {
@@ -36,7 +36,7 @@ function NoEncontrado({ textos }: { textos: Textos }) {
       <p className="mt-2 text-slate-600">{textos.noEncontrado}</p>
       <Link
         to={textos.volver.ruta}
-        className="mt-4 inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+        className="mt-4 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 sm:min-h-0"
       >
         Ir a {textos.volver.texto}
       </Link>
@@ -45,7 +45,8 @@ function NoEncontrado({ textos }: { textos: Textos }) {
 }
 
 const enlacePrimario =
-  'inline-flex w-full items-center justify-center rounded-md bg-slate-900 px-4 py-2 text-sm ' +
+  'inline-flex min-h-11 sm:min-h-0 w-full items-center justify-center rounded-md bg-slate-900 px-4 py-2 ' +
+  'text-sm ' +
   'font-medium text-white hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-slate-900 ' +
   'focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto'
 

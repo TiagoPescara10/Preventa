@@ -72,7 +72,7 @@ export function Pestanas<Id extends string>({
               aria-controls={idPanel(p.id)}
               tabIndex={seleccionada ? 0 : -1}
               onClick={() => onCambiar(p.id)}
-              className={`-mb-px rounded-t-md border-b-2 px-4 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none ${
+              className={`-mb-px min-h-11 rounded-t-md border-b-2 px-4 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none sm:min-h-0 ${
                 seleccionada
                   ? 'border-slate-900 text-slate-900'
                   : 'border-transparent text-slate-600 hover:text-slate-900'

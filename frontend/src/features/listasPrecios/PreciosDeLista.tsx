@@ -284,7 +284,12 @@ export function PreciosDeLista({ id, onVolver }: { id: number; onVolver: () => v
       ) : (
         <>
           {/* Escritorio: tabla */}
-          <div className="hidden overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 md:block">
+          <div
+            role="region"
+            aria-label={`Tabla de precios de ${nombreLista}`}
+            tabIndex={0}
+            className="relative hidden overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none md:block"
+          >
             <table className="w-full text-left text-sm" aria-busy={consulta.isFetching}>
               <caption className="sr-only">Precios de la lista {nombreLista}</caption>
               <thead className="bg-slate-50 text-slate-600">

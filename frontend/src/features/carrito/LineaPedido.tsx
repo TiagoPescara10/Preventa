@@ -13,7 +13,9 @@ function leerCantidad(texto: string): number | null {
 }
 
 const botonCantidad =
-  'flex size-10 items-center justify-center rounded-md bg-white text-lg font-semibold ' +
+  // 44 px en el celular (sin achicarse si falta lugar); 40 px desde sm, como antes.
+  'flex size-11 shrink-0 items-center justify-center rounded-md bg-white text-lg font-semibold ' +
+  'sm:size-10 ' +
   'text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50 focus-visible:ring-2 ' +
   'focus-visible:ring-slate-900 focus-visible:outline-none disabled:opacity-40'
 
@@ -80,7 +82,7 @@ export function LineaPedido({ linea, error, nota, onCantidad, onQuitar, onValide
           type="button"
           onClick={onQuitar}
           aria-label={`Quitar ${linea.nombre} del pedido`}
-          className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:outline-none"
+          className="min-h-11 shrink-0 rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:outline-none sm:min-h-0"
         >
           Quitar
         </button>

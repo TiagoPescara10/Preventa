@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as pedidosApi from '../../../api/pedidos'
 import { crearQueryClient } from '../../../lib/queryClient'
+import { esperarSinViolaciones } from '../../../test/axe'
 import type { Pedido, ProximaEntrega } from '../../../types/pedido'
 import { AuthContext, type AuthContextValue } from '../../auth/AuthContext'
 import { ConfirmacionPage } from '../../pedidos/ConfirmacionPage'
@@ -448,5 +449,25 @@ describe('confirmar', () => {
 
     expect(await screen.findByText('Ya tenés el pedido A-1042 para esa fecha.')).toBeInTheDocument()
     expect(botonConfirmar()).toBeDisabled()
+  })
+})
+
+describe('accesibilidad del carrito (axe-core)', () => {
+  it('con productos, con una cantidad inválida y vacío', async () => {
+    const { user } = renderCarrito()
+    const yerba = await linea('Yerba 1kg')
+    await esperarSinViolaciones()
+
+    const cantidad = within(yerba).getByRole('textbox', { name: /Cantidad/ })
+    await user.clear(cantidad)
+    await user.type(cantidad, 'abc')
+    await user.tab()
+    await within(yerba).findByRole('alert')
+    await esperarSinViolaciones()
+
+    await user.click(within(yerba).getByRole('button', { name: /Quitar/ }))
+    await user.click(within(await linea('Aceite 900ml')).getByRole('button', { name: /Quitar/ }))
+    await screen.findByText('Tu carrito está vacío')
+    await esperarSinViolaciones()
   })
 })

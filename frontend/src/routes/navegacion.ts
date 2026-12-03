@@ -1,16 +1,35 @@
 import type { ComponentType } from 'react'
 
-import { CarritoPage } from '../features/carrito/CarritoPage'
-import { CatalogoPage } from '../features/catalogo/CatalogoPage'
-import { ClientesPage } from '../features/clientes/ClientesPage'
-import { ListasPreciosPage } from '../features/listasPrecios/ListasPreciosPage'
-import { ProductosPage } from '../features/productos/ProductosPage'
-import { PanelPage } from '../features/panel/PanelPage'
-import { MisPedidosPage } from '../features/pedidos/MisPedidosPage'
-import { PedidosPage } from '../features/pedidos/PedidosPage'
-import { UsuariosPage } from '../features/usuarios/UsuariosPage'
-import { ZonasPage } from '../features/zonas/ZonasPage'
 import type { Rol } from '../types/usuario'
+import { diferida } from './cargaDiferida'
+
+// Cada pantalla se descarga al entrar a su sección (ver cargaDiferida.ts).
+const CarritoPage = diferida(() =>
+  import('../features/carrito/CarritoPage').then((m) => m.CarritoPage),
+)
+const CatalogoPage = diferida(() =>
+  import('../features/catalogo/CatalogoPage').then((m) => m.CatalogoPage),
+)
+const ClientesPage = diferida(() =>
+  import('../features/clientes/ClientesPage').then((m) => m.ClientesPage),
+)
+const ListasPreciosPage = diferida(() =>
+  import('../features/listasPrecios/ListasPreciosPage').then((m) => m.ListasPreciosPage),
+)
+const ProductosPage = diferida(() =>
+  import('../features/productos/ProductosPage').then((m) => m.ProductosPage),
+)
+const PanelPage = diferida(() => import('../features/panel/PanelPage').then((m) => m.PanelPage))
+const MisPedidosPage = diferida(() =>
+  import('../features/pedidos/MisPedidosPage').then((m) => m.MisPedidosPage),
+)
+const PedidosPage = diferida(() =>
+  import('../features/pedidos/PedidosPage').then((m) => m.PedidosPage),
+)
+const UsuariosPage = diferida(() =>
+  import('../features/usuarios/UsuariosPage').then((m) => m.UsuariosPage),
+)
+const ZonasPage = diferida(() => import('../features/zonas/ZonasPage').then((m) => m.ZonasPage))
 
 /**
  * Configuración única de la navegación: de acá salen el menú de cada rol y la

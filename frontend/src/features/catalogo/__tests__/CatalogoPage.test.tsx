@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as catalogoApi from '../../../api/catalogo'
 import { crearQueryClient } from '../../../lib/queryClient'
+import { esperarSinViolaciones } from '../../../test/axe'
 import type { Paginado } from '../../../types/api'
 import type { ItemCatalogo, ListaDelCatalogo } from '../../../types/catalogo'
 import type { Rol } from '../../../types/usuario'
@@ -366,5 +367,29 @@ describe('ADMIN y OPERADOR', () => {
 
     expect(await screen.findByText(/Todavía no hay listas de precios/)).toBeInTheDocument()
     expect(api.listarCatalogo).not.toHaveBeenCalled()
+  })
+})
+
+describe('accesibilidad del catálogo (axe-core)', () => {
+  afterEach(() => localStorage.clear())
+
+  it('CLIENTE: grilla, con productos en el carrito y sin resultados', async () => {
+    const { user } = renderPagina('CLIENTE')
+    await grilla()
+    await esperarSinViolaciones()
+
+    await user.click(screen.getByRole('button', { name: 'Agregar Yerba 1kg al carrito' }))
+    await esperarSinViolaciones()
+
+    api.listarCatalogo.mockResolvedValue(pagina([]))
+    await user.type(screen.getByRole('searchbox'), 'zzz')
+    await screen.findByText(/No hay productos|No encontramos/)
+    await esperarSinViolaciones()
+  })
+
+  it('ADMIN: con el selector de lista', async () => {
+    renderPagina('ADMIN')
+    await grilla()
+    await esperarSinViolaciones()
   })
 })

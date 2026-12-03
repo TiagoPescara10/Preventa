@@ -52,7 +52,7 @@ function CasillasDias({
         {DIAS_REPARTO.map((dia) => (
           <label
             key={dia.valor}
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-800 ring-1 ring-slate-200 has-[:checked]:bg-slate-50 has-[:checked]:ring-slate-400"
+            className="flex min-h-11 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-800 ring-1 ring-slate-200 has-[:checked]:bg-slate-50 has-[:checked]:ring-slate-400 sm:min-h-0"
           >
             <input
               type="checkbox"

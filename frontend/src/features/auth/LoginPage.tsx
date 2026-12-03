@@ -24,7 +24,8 @@ function mensajeDeError(error: unknown): string {
 }
 
 const estiloInput =
-  'block w-full rounded-md border border-slate-300 px-3 py-2 text-base shadow-sm ' +
+  'block min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base shadow-sm ' +
+  'sm:min-h-0 ' +
   'focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none ' +
   'aria-invalid:border-red-600 aria-invalid:focus:ring-red-600/20'
 

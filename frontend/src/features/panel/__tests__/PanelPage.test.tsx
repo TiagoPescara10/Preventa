@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as pedidosApi from '../../../api/pedidos'
 import * as zonasApi from '../../../api/zonas'
 import { crearQueryClient } from '../../../lib/queryClient'
+import { esperarSinViolaciones } from '../../../test/axe'
 import type { Paginado } from '../../../types/api'
 import type { Panel, PedidoResumen } from '../../../types/pedido'
 import type { Zona } from '../../../types/zona'
@@ -471,7 +472,7 @@ describe('Panel: comercios sin pedido', () => {
     const lista = screen.getByRole('list', { name: 'Comercios sin pedido' })
     expect(lista).toHaveTextContent('Kiosco Pepe')
     expect(
-      within(lista).getByRole('link', { name: 'Llamar a Kiosco Pepe (0351 452-1234)' }),
+      within(lista).getByRole('link', { name: '0351 452-1234: llamar a Kiosco Pepe' }),
     ).toHaveAttribute('href', 'tel:03514521234')
     expect(screen.getByRole('heading', { name: 'Todavía no pidieron (1)' })).toBeVisible()
   })
@@ -484,5 +485,22 @@ describe('Panel: comercios sin pedido', () => {
     expect(
       screen.getByText('Todos los comercios activos ya pidieron para este reparto.'),
     ).toBeVisible()
+  })
+})
+
+describe('accesibilidad del panel (axe-core)', () => {
+  it('tabla, selección en lote y diálogo de confirmación', async () => {
+    const { user } = renderPanel()
+    await tabla()
+    await esperarSinViolaciones()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar A-1001' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar A-1002' }))
+    await esperarSinViolaciones()
+
+    const lote = screen.getByRole('region', { name: 'Acciones en lote' })
+    await user.click(within(lote).getByRole('button', { name: 'Pasar a preparación' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await esperarSinViolaciones()
   })
 })

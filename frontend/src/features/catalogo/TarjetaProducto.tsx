@@ -29,9 +29,7 @@ export function TarjetaProducto({ item, acciones }: { item: ItemCatalogo; accion
   return (
     <article
       aria-labelledby={idTitulo}
-      className={`flex h-full flex-col rounded-lg bg-white p-4 ring-1 ring-slate-200 ${
-        item.hay_stock ? '' : 'opacity-80'
-      }`}
+      className="flex h-full flex-col rounded-lg bg-white p-4 ring-1 ring-slate-200"
     >
       <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
         {item.categoria.nombre}

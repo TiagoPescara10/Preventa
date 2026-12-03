@@ -12,7 +12,7 @@ function CarritoVacio() {
       </p>
       <Link
         to="/catalogo"
-        className="mt-3 inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+        className="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 sm:min-h-0"
       >
         Ir al catálogo
       </Link>

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 
 import { BotonCerrarSesion } from '../features/auth/BotonCerrarSesion'
 import { IndicadorCarrito } from '../features/carrito/IndicadorCarrito'
+import { Spinner } from '../components/ui/Spinner'
 import { useAuth } from '../hooks/useAuth'
 import { ETIQUETA_ROL } from '../lib/roles'
 import type { Rol } from '../types/usuario'
@@ -96,7 +97,7 @@ export function LayoutPrivado() {
           <button
             ref={botonMenuRef}
             type="button"
-            className="-ml-1 rounded-md p-1 text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none md:hidden"
+            className="-ml-1 inline-flex size-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none md:hidden"
             aria-expanded={menuAbierto}
             aria-controls={ID_MENU_MOVIL}
             aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
@@ -139,7 +140,16 @@ export function LayoutPrivado() {
           <Menu rol={usuario.rol} />
         </nav>
         <main className="min-w-0 flex-1">
-          <Outlet />
+          {/* Mientras se descarga la pantalla (carga diferida), el menú queda visible. */}
+          <Suspense
+            fallback={
+              <p role="status" className="flex items-center gap-2 p-4 text-slate-600 sm:p-6">
+                <Spinner /> Cargando…
+              </p>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

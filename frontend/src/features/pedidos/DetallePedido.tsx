@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 
 import { formatearFecha, formatearFechaHora, formatearMoneda } from '../../lib/format'
 import type { CambioDeEstado, ModificacionPedido, Pedido, Perspectiva } from '../../types/pedido'
@@ -163,12 +163,26 @@ export function DetallePedido({
   perspectiva = 'cliente',
 }: Props) {
   const bultos = pedido.items.reduce((suma, i) => suma + i.cantidad, 0)
+  const titulo = useRef<HTMLHeadingElement>(null)
+
+  // Cancelar o avanzar el estado hace desaparecer el botón que tenía el foco: en vez de
+  // que se pierda (queda en <body> y el teclado vuelve al principio de la página), va al
+  // título del pedido. Si el foco está en otro lado, no se toca.
+  useEffect(() => {
+    const activo = document.activeElement
+    if (!activo || activo === document.body) titulo.current?.focus()
+  }, [pedido.estado, pedido.puede_modificar, pedido.puede_cancelar])
 
   return (
     <article aria-labelledby="detalle-pedido-titulo" className="space-y-6">
       <header className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-slate-200 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Titulo id="detalle-pedido-titulo" className="text-2xl font-semibold text-slate-900">
+          <Titulo
+            id="detalle-pedido-titulo"
+            ref={titulo}
+            tabIndex={-1}
+            className="text-2xl font-semibold text-slate-900 focus:outline-none"
+          >
             Pedido {pedido.numero}
           </Titulo>
           <EtiquetaEstadoPedido estado={pedido.estado} />

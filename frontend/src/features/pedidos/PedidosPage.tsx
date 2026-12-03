@@ -18,7 +18,8 @@ import { useTablaPedidos } from './queries'
 const TAMANIO_PAGINA = 20
 
 const enlaceBoton =
-  'inline-flex w-full items-center justify-center rounded-md bg-slate-900 px-4 py-2.5 text-sm ' +
+  'inline-flex min-h-11 sm:min-h-0 w-full items-center justify-center rounded-md bg-slate-900 px-4 py-2.5 ' +
+  'text-sm ' +
   'font-medium text-white hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-slate-900 ' +
   'focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto'
 
@@ -157,7 +158,7 @@ export function PedidosPage() {
           role="region"
           aria-label="Listado de pedidos"
           tabIndex={0}
-          className="overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
+          className="relative overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
         >
           <table className="w-full min-w-[44rem] text-left text-sm" aria-busy={consulta.isFetching}>
             <caption className="sr-only">Pedidos</caption>
@@ -203,8 +204,8 @@ export function PedidosPage() {
                       <button
                         type="button"
                         onClick={() => filtrar('cliente', p.cliente)}
-                        aria-label={`Ver solo los pedidos de ${p.comercio}`}
-                        className="ml-2 rounded px-1 text-xs text-slate-500 underline hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
+                        aria-label={`Ver sus pedidos: ${p.comercio}`}
+                        className="-my-3.5 ml-2 inline-flex rounded px-1 py-3.5 text-xs text-slate-600 underline hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
                       >
                         Ver sus pedidos
                       </button>
