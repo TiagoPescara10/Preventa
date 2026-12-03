@@ -50,8 +50,8 @@ Render (health check) ───────────> /api/v1/health/    ─�
 | [`frontend/vercel.json`](../frontend/vercel.json) | Proxy de `/api/*` a Render, fallback de la SPA y headers de seguridad. |
 | [`frontend/.env.production`](../frontend/.env.production) | `VITE_API_URL=/api/v1` para el build: la API va por el proxy. |
 
-**En el repo no hay secretos.** `SECRET_KEY` la genera Render. La cadena de la base y
-la contraseña de la demo se cargan a mano y nunca se commitean. Un test
+**En el repo no hay secretos.** `SECRET_KEY`, la cadena de la base y la contraseña de la
+demo se cargan a mano y nunca se commitean. Un test
 ([`test_deploy.py`](../backend/core/tests/test_deploy.py)) falla si aparece un `.env` en
 el repo o si `render.yaml` tiene un valor secreto.
 
@@ -123,14 +123,25 @@ FOUND» de Vercel, el nombre está libre. Anotala; en este documento es `<FRONT>
 
    | Variable | Valor | ¿Secreta? |
    |---|---|---|
+   | `SECRET_KEY` | Una clave nueva, generada como se explica abajo. Firma los JWT y la sesión del admin. Nunca la de desarrollo. | **Sí** |
    | `DATABASE_URL` | La URI del Session pooler, con la contraseña (paso 1.5). | **Sí** |
    | `CSRF_TRUSTED_ORIGINS` | `<FRONT>`, con `https://` y sin barra final. Por ejemplo, `https://preventa-tiago.vercel.app`. | No |
+
+   Para `SECRET_KEY`, generá la clave en tu máquina y pegá lo que imprime:
+
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(64))"
+   ```
+
+   Son 86 caracteres. No uses el `generateValue` de Render: genera una clave de menos de
+   50 caracteres, `check --deploy` avisa `security.W009` y el build falla (ver «Problemas
+   comunes»). Guardala en un gestor de contraseñas: si la cambiás, se cierran todas las
+   sesiones.
 
    Las demás las define el Blueprint:
 
    | Variable | Valor | Para qué |
    |---|---|---|
-   | `SECRET_KEY` | La genera Render (`generateValue`). | Firma los JWT y la sesión del admin. Nunca la de desarrollo. |
    | `DJANGO_SETTINGS_MODULE` | `config.settings.prod` | Settings de producción. |
    | `PYTHON_VERSION` | `3.12.16` | La misma versión menor que el CI. Render exige `x.y.z` completa. |
    | `CORS_ALLOWED_ORIGINS` | vacía | Con el proxy de Vercel no hay pedidos entre orígenes. |
@@ -225,6 +236,16 @@ por esa misma regla. Es lo esperado.
 Se corre **una vez, desde tu máquina**, contra la base de Supabase. El plan gratis de
 Render no tiene Shell. Detalle de qué carga en [demo.md](demo.md).
 
+Antes de pegar los comandos:
+
+- **Los comandos son de bash.** Si tu terminal usa zsh (la de macOS, por ejemplo), corré
+  primero `bash` solo, en su propia línea, y recién después pegá el resto. En zsh,
+  `read -p` no muestra el mensaje y falla.
+- **Cada `read` va solo, en su línea.** Pegá hasta el primer `read`, Enter, escribí el
+  valor y recién después pegá lo que sigue. Si pegás todo junto, el `read` se traga la
+  línea siguiente como si fuera el valor: `DATABASE_URL` queda con el texto del otro
+  comando y el seed falla, o la contraseña de la demo queda mal.
+
 ```bash
 cd backend
 source .venv/bin/activate
@@ -250,6 +271,19 @@ python manage.py seed_demo
 - Si querés entrar al admin de Django (`https://<API>/admin/`), creá un superusuario en
   la misma terminal: `python manage.py createsuperuser`.
 - Al terminar, cerrá la terminal o corré `unset DATABASE_URL DEMO_PASSWORD SECRET_KEY`.
+
+**Si te olvidaste la contraseña de la demo**, no hace falta volver a correr el seed.
+Con las mismas variables de arriba (sin `DEMO_PASSWORD`), cambiala usuario por usuario.
+Cada comando pide la contraseña nueva dos veces, así que van de a uno:
+
+```bash
+python manage.py changepassword admin@preventa-demo.example
+python manage.py changepassword operador@preventa-demo.example
+python manage.py changepassword cliente.centro@preventa-demo.example
+python manage.py changepassword cliente.norte@preventa-demo.example
+```
+
+Usá la misma en los cuatro, para que siga valiendo lo de [demo.md](demo.md).
 
 > Cuidado: con esas variables, cualquier `manage.py` que corras en esa terminal actúa
 > sobre la base de producción.
@@ -380,6 +414,7 @@ Según la documentación de Supabase, hoy es un año. Los datos no se pierden al
 | Síntoma | Causa y solución |
 |---|---|
 | El build falla con `Falta CSRF_TRUSTED_ORIGINS` | La variable está vacía en Render. Cargá `<FRONT>`. |
+| El build falla en `check --deploy` con `security.W009` (*Your SECRET_KEY has less than 50 characters...*) | `SECRET_KEY` es demasiado corta. Pasa si se generó con `generateValue` de Render, que da menos de 50 caracteres. En Render → **Environment**, reemplazala por la salida de `python3 -c "import secrets; print(secrets.token_urlsafe(64))"` y volvé a desplegar. |
 | El build falla con `DATABASE_URL usa el puerto 6543` | Copiaste el *Transaction pooler*. Usá la URI del **Session pooler** (5432). |
 | `server does not support SSL` o `Network is unreachable` | La URL no es la del pooler. Tiene que ser `...pooler.supabase.com:5432`, no `db.<ref>.supabase.co`. |
 | `password authentication failed` | La contraseña está mal, o tiene caracteres especiales sin codificar: `@` → `%40`, `:` → `%3A`, `/` → `%2F`, `#` → `%23`, `?` → `%3F`, `%` → `%25`. Lo más simple es cambiarla en Supabase (Project Settings → Database → *Reset database password*) por una solo con letras y números y actualizar `DATABASE_URL`. |
