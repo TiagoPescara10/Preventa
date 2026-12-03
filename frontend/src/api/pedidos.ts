@@ -2,6 +2,7 @@ import { AxiosError } from 'axios'
 
 import type { Paginado } from '../types/api'
 import type {
+  Consolidado,
   EstadoPedido,
   NuevoPedido,
   Panel,
@@ -51,10 +52,14 @@ export async function listarPedidos(
   return data
 }
 
-export interface FiltrosPanel {
+/** Fecha y zona de un reparto (panel y consolidado). */
+export interface FiltrosReparto {
   /** YYYY-MM-DD. Sin fecha, el backend usa el próximo reparto y la devuelve. */
   fecha?: string
   zona?: number
+}
+
+export interface FiltrosPanel extends FiltrosReparto {
   estado?: EstadoPedido
 }
 
@@ -65,6 +70,15 @@ export async function obtenerPanel(filtros: FiltrosPanel = {}): Promise<Panel> {
   if (filtros.zona) params.zona = filtros.zona
   if (filtros.estado) params.estado = filtros.estado
   const { data } = await api.get<Panel>(`${RUTA}panel/`, { params })
+  return data
+}
+
+/** GET /pedidos/consolidado/: lo que hay que armar, por zona (solo ADMIN y OPERADOR). */
+export async function obtenerConsolidado(filtros: FiltrosReparto = {}): Promise<Consolidado> {
+  const params: Record<string, string | number> = {}
+  if (filtros.fecha) params.fecha = filtros.fecha
+  if (filtros.zona) params.zona = filtros.zona
+  const { data } = await api.get<Consolidado>(`${RUTA}consolidado/`, { params })
   return data
 }
 

@@ -13,8 +13,10 @@ import {
   crearPedido,
   type FiltrosPanel,
   type FiltrosPedidos,
+  type FiltrosReparto,
   listarPedidos,
   modificarItems,
+  obtenerConsolidado,
   obtenerPanel,
   obtenerPedido,
   obtenerProximaEntrega,
@@ -113,6 +115,19 @@ export function usePanel(filtros: FiltrosPanel) {
   return useQuery({
     queryKey: [...CLAVE_PEDIDOS, 'panel', filtros],
     queryFn: () => obtenerPanel(filtros),
+    placeholderData: keepPreviousData,
+    meta: { silenciarError: true },
+  })
+}
+
+/**
+ * Consolidado de armado (HU-16). Va bajo la clave de pedidos: cambia al modificar,
+ * cancelar o pasar de estado un pedido, y se refresca con todo lo demás.
+ */
+export function useConsolidado(filtros: FiltrosReparto) {
+  return useQuery({
+    queryKey: [...CLAVE_PEDIDOS, 'consolidado', filtros],
+    queryFn: () => obtenerConsolidado(filtros),
     placeholderData: keepPreviousData,
     meta: { silenciarError: true },
   })
