@@ -5,6 +5,7 @@ import { LoginPage } from '../features/auth/LoginPage'
 import { CarritoProvider } from '../features/carrito/CarritoProvider'
 import { ConfirmacionPage } from '../features/pedidos/ConfirmacionPage'
 import { DetallePedidoPage } from '../features/pedidos/DetallePedidoPage'
+import { ModificarPedidoPage } from '../features/pedidos/ModificarPedidoPage'
 import { NuevoPedidoPage } from '../features/pedidos/NuevoPedidoPage'
 import { Inicio } from './Inicio'
 import { LayoutPrivado } from './LayoutPrivado'
@@ -41,6 +42,15 @@ const rutasDeLaApp: RouteObject[] = [
           </ProtectedRoute>
         ),
       },
+      // Modificar un pedido (HU-12): el CLIENTE el suyo; ADMIN y OPERADOR, cualquiera.
+      {
+        path: '/mis-pedidos/:id/modificar',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('misPedidos')}>
+            <ModificarPedidoPage />
+          </ProtectedRoute>
+        ),
+      },
       // Pedido a nombre de un cliente (HU-11), su confirmación y el detalle para la
       // distribuidora. El menú marca "Pedidos" como activo.
       {
@@ -64,6 +74,14 @@ const rutasDeLaApp: RouteObject[] = [
         element: (
           <ProtectedRoute roles={rolesConAcceso('pedidos')}>
             <DetallePedidoPage perspectiva="distribuidora" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: '/pedidos/:id/modificar',
+        element: (
+          <ProtectedRoute roles={rolesConAcceso('pedidos')}>
+            <ModificarPedidoPage perspectiva="distribuidora" />
           </ProtectedRoute>
         ),
       },
