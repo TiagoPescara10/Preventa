@@ -53,6 +53,7 @@ JWT con `djangorestframework-simplejwt`:
 | POST | `/api/v1/auth/logout/` | Invalida el refresh de la cookie (blacklist) y borra la cookie → `204` |
 | GET | `/api/v1/auth/me/` | Usuario autenticado |
 | GET | `/api/v1/health/` | Chequeo de vida, sin autenticación |
+| GET | `/api/v1/health/db/` | Chequeo de la base (UptimeRobot), sin autenticación y con límite de pedidos |
 
 Las llamadas desde el frontend usan `withCredentials: true` para que el navegador mande la cookie.
 
