@@ -180,17 +180,18 @@ Qué esperar del plan gratis:
 ## 3. Frontend en Vercel
 
 1. **Cargá la URL de Render en `frontend/vercel.json`.** Es el primer rewrite, el de
-   `/api/:path*`:
+   `/api/(.*)`:
 
    ```json
    {
-     "source": "/api/:path*",
-     "destination": "https://preventa-api.onrender.com/api/:path*"
+     "source": "/api/(.*)",
+     "destination": "https://preventa-api.onrender.com/api/$1"
    }
    ```
 
-   Si tu `<API>` es otra, cambiá solo el dominio: tiene que quedar `https://<API>/api/:path*`,
-   sin barra extra. Vercel no admite variables de entorno en los rewrites, por eso la URL
+   Si tu `<API>` es otra, cambiá solo el dominio: tiene que quedar `https://<API>/api/$1`,
+   sin barra extra. No uses `/api/:path*`: no matchea las URLs con barra final, que son
+   todas las de la API (ver «Problemas comunes»). Vercel no admite variables de entorno en los rewrites, por eso la URL
    va en el archivo. Corré `npm test` en `frontend/`: `vercel.test.ts` verifica el formato.
    Commiteá y pusheá el cambio a `main`.
 2. En [vercel.com/new](https://vercel.com/new), importá el repo `Preventa`.
@@ -385,6 +386,7 @@ Según la documentación de Supabase, hoy es un año. Los datos no se pierden al
 | `Max client connections reached` o `too many clients` | El pooler del plan gratis admite pocas conexiones. Cada worker tiene una, más las de tu máquina si corrés `manage.py`. Bajá `WEB_CONCURRENCY` a `1` o poné `CONN_MAX_AGE=0`. |
 | El deploy queda en *Deploying* y falla el health check | Mirá los logs. Si dice `DisallowedHost`, agregaste un dominio propio: sumalo a `ALLOWED_HOSTS`. |
 | El frontend carga, pero todo pedido a la API da 404 o error de red | El `destination` de `vercel.json` no es la URL de Render, o falta el push. |
+| `POST /api/v1/auth/login/` da 405, y `<FRONT>/api/v1/health/` devuelve el HTML de la app en vez de JSON | El rewrite de la API no matchea las URLs con barra final: la petición cae en el fallback de la SPA y Vercel responde `index.html`, que no acepta POST. Pasa con `"source": "/api/:path*"`. Usá `"source": "/api/(.*)"` con `"destination": "https://<API>/api/$1"`, que conserva la barra. Se prueba con `curl -si -X POST <FRONT>/api/v1/auth/login/`: tiene que responder JSON de la API (400 o 401), no 405. |
 | El login da 403 | `CSRF_TRUSTED_ORIGINS` no coincide exactamente con la URL del frontend (protocolo, sin barra final). En un deploy de preview es lo esperado. |
 | El admin se ve sin estilos | Falló `collectstatic`: revisá el log del build. |
 | El primer pedido del día tarda un minuto | La API estaba dormida. Revisá que el monitor de UptimeRobot esté activo. |
