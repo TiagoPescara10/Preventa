@@ -55,5 +55,17 @@ jobs:
       - name: Migraciones al dia
         run: python manage.py makemigrations --check --dry-run
 
+      - name: Dependencias sin vulnerabilidades conocidas (pip-audit)
+        run: pip-audit -r requirements/dev.txt
+
+      - name: Settings de produccion (check --deploy sin advertencias)
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          ALLOWED_HOSTS: api.ci.example
+          CSRF_TRUSTED_ORIGINS: https://front.ci.example
+        run: |
+          SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
+            python manage.py check --deploy --fail-level WARNING
+
       - name: Tests
         run: coverage run -m pytest && coverage report

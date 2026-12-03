@@ -29,6 +29,9 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      - name: Dependencias sin vulnerabilidades altas o criticas (npm audit)
+        run: npm audit --audit-level=high
+
       - name: ESLint
         run: npm run lint
 

@@ -138,6 +138,17 @@ describe('formulario de login', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('al pasar el límite de intentos muestra cuánto esperar debajo del formulario', async () => {
+    const detalle = 'Demasiados intentos de inicio de sesión. Probá de nuevo en 12 minutos.'
+    api.login.mockRejectedValue(errorHttp(429, { detail: detalle }))
+    renderApp()
+
+    await completarLogin()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(detalle)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('un error de red tambien se muestra debajo del formulario', async () => {
     api.login.mockRejectedValue(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config))
     renderApp()

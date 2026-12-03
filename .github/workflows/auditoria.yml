@@ -1,0 +1,35 @@
+name: Auditoria de dependencias
+
+# Las vulnerabilidades nuevas se publican sin que cambie el codigo: los workflows de backend
+# y frontend auditan en cada PR, y este, una vez por semana sobre main.
+on:
+  schedule:
+    - cron: "0 11 * * 1" # lunes 8:00 en Cordoba
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: pip-audit
+        run: pip install pip-audit==2.10.1 && pip-audit -r requirements/dev.txt
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: npm audit
+        run: npm audit --audit-level=high

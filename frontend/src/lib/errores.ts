@@ -29,6 +29,7 @@ export const MENSAJES = {
   sinPermiso: 'No tenés permiso para realizar esta acción.',
   noEncontrado: 'No encontramos lo que buscabas.',
   conflicto: 'La operación no se puede realizar en el estado actual.',
+  demasiadosIntentos: 'Demasiados intentos. Esperá unos minutos y probá de nuevo.',
   servidor: 'Ocurrió un error en el servidor. Intentá de nuevo en unos minutos.',
   inesperado: 'Ocurrió un error inesperado.',
 } as const
@@ -136,6 +137,8 @@ export function traducirError(error: unknown): ErrorTraducido {
     const regla = errorDeRegla(data)
     return regla ? deRegla(regla, status) : { mensaje: detalle ?? MENSAJES.conflicto, status }
   }
+  // Límite de intentos (por ahora, el del login): el backend dice cuánto esperar.
+  if (status === 429) return { mensaje: detalle ?? MENSAJES.demasiadosIntentos, status }
   if (status >= 500) return { mensaje: MENSAJES.servidor, status }
 
   return { mensaje: detalle ?? MENSAJES.inesperado, status }

@@ -110,6 +110,15 @@ describe('traducirError', () => {
     })
   })
 
+  it('429 usa el detail del backend (cuánto esperar) o un mensaje genérico', () => {
+    const detalle = 'Demasiados intentos de inicio de sesión. Probá de nuevo en 12 minutos.'
+    expect(traducirError(errorHttp(429, { detail: detalle }))).toEqual({
+      mensaje: detalle,
+      status: 429,
+    })
+    expect(traducirError(errorHttp(429)).mensaje).toBe(MENSAJES.demasiadosIntentos)
+  })
+
   it('401 usa el detail del backend o el mensaje de sesion expirada', () => {
     expect(traducirError(errorHttp(401, { detail: 'Credenciales inválidas.' })).mensaje).toBe(
       'Credenciales inválidas.',
