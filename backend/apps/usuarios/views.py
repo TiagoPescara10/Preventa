@@ -1,7 +1,11 @@
 """Endpoints de autenticación y gestión de usuarios (solo ADMIN).
 
 El access token va en el body de la respuesta (el frontend lo guarda en memoria).
-El refresh token solo se envía como cookie httpOnly.
+El refresh token solo se envía como cookie httpOnly, con los atributos de
+settings.JWT_REFRESH_COOKIE (configurables por entorno).
+
+Login, refresh y logout actúan con esa cookie: verifican el origen del pedido contra CSRF
+(core/seguridad.py). El login además tiene límite de intentos (throttles.py).
 """
 
 from contextlib import suppress
@@ -12,7 +16,6 @@ from drf_spectacular.utils import extend_schema, extend_schema_view, inline_seri
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import AuthenticationFailed
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
@@ -21,6 +24,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from core.permissions import IsAdmin
+from core.seguridad import OrigenConfiable
 
 from . import selectors, services
 from .serializers import (
@@ -30,24 +34,38 @@ from .serializers import (
     UsuarioFiltroSerializer,
     UsuarioSerializer,
 )
+from .throttles import DemasiadosIntentos, LoginPorEmail, LoginPorIP
 
-COOKIE = settings.JWT_REFRESH_COOKIE
+
+def _cookie() -> dict:
+    """Se lee en cada pedido (no al importar), así los tests pueden cambiarla por entorno."""
+    return settings.JWT_REFRESH_COOKIE
 
 
 def _set_refresh_cookie(response, refresh: str):
+    cookie = _cookie()
     response.set_cookie(
-        COOKIE["NAME"],
+        cookie["NAME"],
         refresh,
-        max_age=COOKIE["MAX_AGE"],
-        path=COOKIE["PATH"],
-        httponly=COOKIE["HTTPONLY"],
-        secure=COOKIE["SECURE"],
-        samesite=COOKIE["SAMESITE"],
+        max_age=cookie["MAX_AGE"],
+        path=cookie["PATH"],
+        httponly=cookie["HTTPONLY"],
+        secure=cookie["SECURE"],
+        samesite=cookie["SAMESITE"],
     )
 
 
 class LoginView(TokenObtainPairView):
-    """POST email + password -> {"access": ...} y cookie del refresh."""
+    """POST email + password -> {"access": ...} y cookie del refresh.
+
+    Con límite de intentos por IP y por email: al pasarlo responde 429 con Retry-After.
+    """
+
+    permission_classes = [OrigenConfiable]
+    throttle_classes = [LoginPorIP, LoginPorEmail]
+
+    def throttled(self, request, wait):
+        raise DemasiadosIntentos(wait)
 
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -68,7 +86,7 @@ class LoginView(TokenObtainPairView):
 class RefreshView(APIView):
     """POST con la cookie del refresh -> nuevo {"access": ...}."""
 
-    permission_classes = [AllowAny]
+    permission_classes = [OrigenConfiable]
     authentication_classes = []
 
     @extend_schema(
@@ -76,7 +94,7 @@ class RefreshView(APIView):
         responses=inline_serializer("AccessToken", {"access": serializers.CharField()}),
     )
     def post(self, request):
-        refresh = request.COOKIES.get(COOKIE["NAME"])
+        refresh = request.COOKIES.get(_cookie()["NAME"])
         if not refresh:
             return Response(
                 {"detail": "Falta el refresh token."}, status=status.HTTP_401_UNAUTHORIZED
@@ -102,19 +120,20 @@ class RefreshView(APIView):
 class LogoutView(APIView):
     """POST -> pone el refresh token en la blacklist y borra su cookie."""
 
-    permission_classes = [AllowAny]
+    permission_classes = [OrigenConfiable]
     authentication_classes = []
 
     @extend_schema(request=None, responses={204: None})
     def post(self, request):
-        refresh = request.COOKIES.get(COOKIE["NAME"])
+        refresh = request.COOKIES.get(_cookie()["NAME"])
         if refresh:
             # Ya es inválido o expiró: no hay nada que revocar.
             with suppress(TokenError):
                 RefreshToken(refresh).blacklist()
 
         response = Response(status=status.HTTP_204_NO_CONTENT)
-        response.delete_cookie(COOKIE["NAME"], path=COOKIE["PATH"], samesite=COOKIE["SAMESITE"])
+        cookie = _cookie()
+        response.delete_cookie(cookie["NAME"], path=cookie["PATH"], samesite=cookie["SAMESITE"])
         return response
 
 
