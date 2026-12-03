@@ -2,7 +2,17 @@ import { type AxiosAdapter, AxiosHeaders } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '../client'
-import { crearPedido, listarPedidos, obtenerPedido, obtenerProximaEntrega } from '../pedidos'
+import { errorHttp } from '../../features/pedidos/__tests__/datos'
+import {
+  cambiarEstado,
+  cambiarEstadoMasivo,
+  crearPedido,
+  listarPedidos,
+  obtenerPanel,
+  obtenerPedido,
+  obtenerProximaEntrega,
+  pedidosQueNoPuedenCambiar,
+} from '../pedidos'
 
 const adapterOriginal = api.defaults.adapter
 
@@ -90,5 +100,84 @@ describe('api de pedidos', () => {
     expect(adapter.mock.calls[0]![0].url).toBe('/pedidos/proxima-entrega/')
     expect(adapter.mock.calls[0]![0].params).toEqual({})
     expect(entrega.fecha_entrega).toBe('2026-12-08')
+  })
+
+  it('listarPedidos manda los filtros de la distribuidora', async () => {
+    const adapter = simularServidor({ count: 0, next: null, previous: null, results: [] })
+
+    await listarPedidos({
+      fecha_desde: '2026-12-08',
+      fecha_hasta: '2026-12-08',
+      zona: 3,
+      cliente: 5,
+      search: '  rosa ',
+      page_size: 50,
+    })
+    await listarPedidos({ search: '   ' })
+
+    expect(adapter.mock.calls[0]![0].params).toEqual({
+      fecha_desde: '2026-12-08',
+      fecha_hasta: '2026-12-08',
+      zona: 3,
+      cliente: 5,
+      search: 'rosa',
+      page_size: 50,
+    })
+    expect(adapter.mock.calls[1]![0].params).toEqual({})
+  })
+
+  it('obtenerPanel manda solo los filtros elegidos', async () => {
+    const adapter = simularServidor({ fecha: '2026-12-08' })
+
+    const panel = await obtenerPanel()
+    await obtenerPanel({ fecha: '2026-12-11', zona: 2, estado: 'DESPACHADO' })
+
+    expect(adapter.mock.calls[0]![0].url).toBe('/pedidos/panel/')
+    expect(adapter.mock.calls[0]![0].params).toEqual({})
+    expect(adapter.mock.calls[1]![0].params).toEqual({
+      fecha: '2026-12-11',
+      zona: 2,
+      estado: 'DESPACHADO',
+    })
+    expect(panel.fecha).toBe('2026-12-08')
+  })
+
+  it('cambiarEstado manda el estado y el motivo al pedido', async () => {
+    const adapter = simularServidor({ id: 7, estado: 'NO_ENTREGADO' })
+
+    await cambiarEstado(7, 'NO_ENTREGADO', 'Local cerrado')
+
+    const config = adapter.mock.calls[0]![0]
+    expect(config.method).toBe('post')
+    expect(config.url).toBe('/pedidos/7/estado/')
+    expect(JSON.parse(config.data as string)).toEqual({
+      estado: 'NO_ENTREGADO',
+      motivo: 'Local cerrado',
+    })
+  })
+
+  it('cambiarEstadoMasivo manda los ids y el estado', async () => {
+    const adapter = simularServidor([])
+
+    await cambiarEstadoMasivo([3, 4], 'EN_PREPARACION')
+
+    const config = adapter.mock.calls[0]![0]
+    expect(config.url).toBe('/pedidos/estado-masivo/')
+    expect(JSON.parse(config.data as string)).toEqual({ ids: [3, 4], estado: 'EN_PREPARACION' })
+  })
+
+  it('pedidosQueNoPuedenCambiar lee la lista del 409 del masivo', () => {
+    const fallido = {
+      id: 4,
+      numero: 'A-1004',
+      estado_actual: 'DESPACHADO',
+      permitidos: ['ENTREGADO', 'NO_ENTREGADO'],
+    }
+    const error = errorHttp(409, { codigo: 'RN-10', detalle: '…', pedidos: [fallido, { id: 'x' }] })
+
+    expect(pedidosQueNoPuedenCambiar(error)).toEqual([fallido])
+    expect(pedidosQueNoPuedenCambiar(errorHttp(409, { codigo: 'RN-10', detalle: '…' }))).toEqual([])
+    expect(pedidosQueNoPuedenCambiar(errorHttp(400, { pedidos: [fallido] }))).toEqual([])
+    expect(pedidosQueNoPuedenCambiar(new Error('x'))).toEqual([])
   })
 })

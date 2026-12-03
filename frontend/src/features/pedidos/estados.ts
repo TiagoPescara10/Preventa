@@ -37,3 +37,34 @@ export const COLOR_ESTADO: Record<EstadoPedido, { fondo: string; punto: string }
 export function esEstadoPedido(valor: string | null): valor is EstadoPedido {
   return valor !== null && (ESTADOS_PEDIDO as readonly string[]).includes(valor)
 }
+
+/**
+ * Los pasos que se pueden dar desde cada estado con «cambiar estado» (RN-10), con el texto
+ * del botón. Cancelar no está acá: va por «Cancelar pedido», que pide el motivo (RN-11).
+ */
+export const SIGUIENTES_PASOS: Record<EstadoPedido, readonly Paso[]> = {
+  CONFIRMADO: [{ estado: 'EN_PREPARACION', texto: 'Pasar a preparación' }],
+  EN_PREPARACION: [{ estado: 'DESPACHADO', texto: 'Despachar' }],
+  DESPACHADO: [
+    { estado: 'ENTREGADO', texto: 'Marcar entregado' },
+    { estado: 'NO_ENTREGADO', texto: 'No entregado', confirmar: true },
+  ],
+  ENTREGADO: [],
+  NO_ENTREGADO: [],
+  CANCELADO: [],
+}
+
+export interface Paso {
+  estado: EstadoPedido
+  texto: string
+  /** Pide confirmación antes de aplicarse (No entregado: devuelve el stock y es final). */
+  confirmar?: boolean
+}
+
+/** Los destinos posibles de un cambio de estado, en orden (para las acciones en lote). */
+export const PASOS: readonly Paso[] = Object.values(SIGUIENTES_PASOS).flat()
+
+/** true si el pedido tiene algún paso siguiente (para no dejar un lugar vacío). */
+export function tieneSiguientePaso(estado: EstadoPedido): boolean {
+  return SIGUIENTES_PASOS[estado].length > 0
+}

@@ -79,10 +79,44 @@ export interface PedidoResumen {
   numero: string
   cliente: number
   comercio: string
+  /** Nombre de la zona copiada en el pedido al confirmarlo. */
+  zona: string
   /** YYYY-MM-DD */
   fecha_entrega: string
   estado: EstadoPedido
   total: string
   /** Cantidad de productos distintos. */
   cantidad_items: number
+}
+
+/** Un comercio activo que todavía no pidió para la fecha del panel (para llamarlo). */
+export interface ClienteSinPedido {
+  id: number
+  nombre_fantasia: string
+  razon_social: string
+  telefono: string
+  zona: string
+}
+
+/** GET /pedidos/panel/: indicadores de una fecha de entrega (HU-15). */
+export interface Panel {
+  /** YYYY-MM-DD: la pedida o, si no se mandó, el próximo reparto. */
+  fecha: string
+  zona: number | null
+  estado: EstadoPedido | null
+  /** Cantidad, monto y bultos no cuentan cancelados ni no entregados. */
+  cantidad_pedidos: number
+  monto_total: string
+  bultos: number
+  /** Todos los estados, sin aplicar el filtro de estado. */
+  por_estado: Record<EstadoPedido, number>
+  clientes_sin_pedido: ClienteSinPedido[]
+}
+
+/** Un pedido que no puede pasar al estado pedido (409 RN-10 del cambio masivo). */
+export interface PedidoQueNoPuedeCambiar {
+  id: number
+  numero: string
+  estado_actual: EstadoPedido
+  permitidos: EstadoPedido[]
 }

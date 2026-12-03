@@ -148,7 +148,9 @@ def test_rn12_un_cliente_sin_pedidos_ve_el_listado_vacio(api_rosa, pepe):
 # --- formato del listado y orden ------------------------------------------------------
 
 
-def test_cada_pedido_del_listado_trae_numero_fecha_estado_total_items_y_comercio(api_rosa, rosa):
+def test_cada_pedido_del_listado_trae_numero_fecha_estado_total_items_comercio_y_zona(
+    api_rosa, rosa
+):
     pedido = PedidoFactory(
         cliente=rosa, numero="A-1042", fecha_entrega=MARTES, total=Decimal("194000.00")
     )
@@ -163,6 +165,7 @@ def test_cada_pedido_del_listado_trae_numero_fecha_estado_total_items_y_comercio
             "numero": "A-1042",
             "cliente": rosa.pk,
             "comercio": "Almacén Doña Rosa",
+            "zona": rosa.zona.nombre,
             "fecha_entrega": "2026-12-08",
             "estado": "CONFIRMADO",
             "total": "194000.00",

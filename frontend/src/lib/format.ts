@@ -40,3 +40,18 @@ export function formatearFechaHora(iso: string): string {
   )
   return `${partes.weekday}, ${partes.day} de ${partes.month} a las ${partes.hour}:${partes.minute}`
 }
+
+const diaCorto = new Intl.DateTimeFormat('es-AR', {
+  timeZone: 'America/Argentina/Cordoba',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'numeric',
+})
+
+/** Fecha ISO (YYYY-MM-DD) corta con el día de la semana, por ejemplo "jueves 3/12". */
+export function formatearDiaCorto(iso: string): string {
+  const partes = Object.fromEntries(
+    diaCorto.formatToParts(new Date(`${iso}T12:00:00-03:00`)).map((p) => [p.type, p.value]),
+  )
+  return `${partes.weekday} ${partes.day}/${partes.month}`
+}

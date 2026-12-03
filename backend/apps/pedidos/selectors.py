@@ -50,13 +50,13 @@ def listar_pedidos(
 ) -> QuerySet[Pedido]:
     """Pedidos visibles para `usuario`, del más nuevo (el último confirmado) al más viejo.
 
-    Cada pedido trae el comercio y `cantidad_items`, en una sola consulta (sin N+1).
+    Cada pedido trae el comercio, la zona y `cantidad_items`, en una sola consulta (sin N+1).
     Las fechas filtran la fecha de entrega e incluyen los extremos. `busqueda` busca en
     el número, el nombre de fantasía y la razón social, sin distinguir mayúsculas.
     """
     pedidos = (
         pedidos_visibles(usuario)
-        .select_related("cliente")
+        .select_related("cliente", "zona")
         .annotate(cantidad_items=Count("items"))
         .order_by("-creado_en", "-id")
     )
