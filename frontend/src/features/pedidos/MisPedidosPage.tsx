@@ -10,11 +10,11 @@ import { EtiquetaEstadoPedido } from './EtiquetaEstadoPedido'
 import { usePedidos } from './queries'
 
 const chip =
-  'shrink-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
+  'shrink-0 min-h-11 sm:min-h-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
   'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none'
 
 const enlaceBoton =
-  'inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700'
+  'inline-flex min-h-11 sm:min-h-0 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700'
 
 /** Filtro por estado con chips (en el celular se deslizan de costado). */
 function FiltroEstado({

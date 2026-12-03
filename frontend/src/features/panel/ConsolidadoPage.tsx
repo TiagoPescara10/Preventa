@@ -45,7 +45,7 @@ function Hoja({ hoja, dia }: { hoja: HojaConsolidado; dia: string }) {
         role="region"
         aria-label={`Productos de ${hoja.zona.nombre}`}
         tabIndex={0}
-        className="overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none print:overflow-visible print:rounded-none print:ring-0"
+        className="relative overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none print:overflow-visible print:rounded-none print:ring-0"
       >
         <table className="w-full text-left text-sm text-slate-900 sm:min-w-[36rem] print:min-w-0 print:text-[11pt]">
           <caption className="sr-only">
@@ -249,7 +249,7 @@ export function ConsolidadoPage() {
       <div className="space-y-4 print:hidden">
         <Link
           to={rutaPanel}
-          className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline"
+          className="-my-3 inline-flex items-center gap-1 py-3 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline"
         >
           <span aria-hidden="true">←</span> Volver al panel
         </Link>

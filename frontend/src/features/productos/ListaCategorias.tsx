@@ -106,7 +106,13 @@ export function ListaCategorias() {
       ) : (
         <>
           {/* Escritorio: tabla */}
-          <div className="hidden overflow-hidden rounded-lg bg-white ring-1 ring-slate-200 md:block">
+          {/* La tabla se desplaza dentro de su caja si no entra (tablet): sin cortar columnas. */}
+          <div
+            role="region"
+            aria-label="Tabla de categorías"
+            tabIndex={0}
+            className="relative hidden overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none md:block"
+          >
             <table className="w-full text-left text-sm" aria-busy={consulta.isFetching}>
               <caption className="sr-only">Categorías</caption>
               <thead className="bg-slate-50 text-slate-600">

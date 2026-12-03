@@ -14,7 +14,7 @@ export function IndicadorCarrito() {
     <Link
       to="/carrito"
       aria-label={texto}
-      className="relative rounded-md p-2 text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
+      className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
     >
       <svg
         aria-hidden="true"

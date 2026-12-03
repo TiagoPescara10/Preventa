@@ -13,7 +13,7 @@ import { useCatalogo, useCategoriasCatalogo, useListasCatalogo } from './queries
 import { TarjetaProducto } from './TarjetaProducto'
 
 const chip =
-  'shrink-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
+  'shrink-0 min-h-11 sm:min-h-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
   'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none'
 
 function ChipsCategorias({
@@ -159,7 +159,7 @@ export function ProductosDelCatalogo({
           categoria={categoria}
           onCambiar={setCategoria}
         />
-        <label className="inline-flex items-center gap-2 text-sm text-slate-800">
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm text-slate-800 sm:min-h-0">
           <input
             type="checkbox"
             className="size-4 rounded border-slate-300"

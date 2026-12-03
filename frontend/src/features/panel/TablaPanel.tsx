@@ -36,6 +36,12 @@ function plural(cantidad: number, singular: string, plural: string) {
 }
 
 /** Casilla de "todos": marcada, vacía o a medias (indeterminate solo se pone por JS). */
+/**
+ * Área táctil de 44 px alrededor de cada casilla (la casilla sigue de 16 px): el margen
+ * negativo compensa el padding, así la fila no crece.
+ */
+const AREA_CASILLA = '-m-3.5 inline-flex size-11 cursor-pointer items-center justify-center'
+
 function CasillaTodos({
   marcada,
   aMedias,
@@ -50,14 +56,16 @@ function CasillaTodos({
     if (ref.current) ref.current.indeterminate = aMedias
   }, [aMedias])
   return (
-    <input
-      ref={ref}
-      type="checkbox"
-      className="size-4 accent-slate-900"
-      aria-label="Seleccionar todos los pedidos de la página"
-      checked={marcada}
-      onChange={(e) => onCambiar(e.target.checked)}
-    />
+    <label className={AREA_CASILLA}>
+      <input
+        ref={ref}
+        type="checkbox"
+        className="size-4 accent-slate-900"
+        aria-label="Seleccionar todos los pedidos de la página"
+        checked={marcada}
+        onChange={(e) => onCambiar(e.target.checked)}
+      />
+    </label>
   )
 }
 
@@ -203,7 +211,7 @@ export function TablaPanel({ fecha, zona, estado }: Props) {
           {/* Botón propio: las clases del secundario (fondo blanco) le ganan a las de acá. */}
           <button
             type="button"
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/40 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            className="min-h-11 rounded-md px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/40 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:min-h-0"
             onClick={() => setSeleccion(new Set())}
           >
             Quitar selección
@@ -232,7 +240,7 @@ export function TablaPanel({ fecha, zona, estado }: Props) {
         role="region"
         aria-label="Pedidos del reparto"
         tabIndex={0}
-        className="overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
+        className="relative overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
       >
         <table className="w-full min-w-[46rem] text-left text-sm" aria-busy={consulta.isFetching}>
           <caption className="sr-only">Pedidos del reparto</caption>
@@ -331,13 +339,15 @@ function FilaPedido({
       className={rechazado ? 'bg-red-50' : marcada ? 'bg-slate-50' : undefined}
     >
       <td className="px-4 py-3">
-        <input
-          type="checkbox"
-          className="size-4 accent-slate-900"
-          aria-label={`Seleccionar ${pedido.numero}`}
-          checked={marcada}
-          onChange={(e) => onMarcar(e.target.checked)}
-        />
+        <label className={AREA_CASILLA}>
+          <input
+            type="checkbox"
+            className="size-4 accent-slate-900"
+            aria-label={`Seleccionar ${pedido.numero}`}
+            checked={marcada}
+            onChange={(e) => onMarcar(e.target.checked)}
+          />
+        </label>
       </td>
       <td className="px-4 py-3 font-medium whitespace-nowrap">
         <Link

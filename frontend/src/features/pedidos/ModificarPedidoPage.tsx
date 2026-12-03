@@ -25,7 +25,8 @@ import {
 import { useModificarPedido, usePedido } from './queries'
 
 const enlaceSecundario =
-  'inline-flex items-center justify-center rounded-md bg-white px-4 py-2 text-sm font-medium ' +
+  'inline-flex min-h-11 sm:min-h-0 items-center justify-center rounded-md bg-white px-4 py-2 text-sm ' +
+  'font-medium ' +
   'text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50 focus-visible:ring-2 ' +
   'focus-visible:ring-slate-900 focus-visible:outline-none'
 
@@ -379,7 +380,7 @@ export function ModificarPedidoPage({ perspectiva = 'cliente' }: { perspectiva?:
     <section className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
       <Link
         to={rutaDetalle}
-        className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline"
+        className="-my-3 inline-flex items-center gap-1 py-3 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline"
       >
         <span aria-hidden="true">←</span> Volver al pedido
       </Link>

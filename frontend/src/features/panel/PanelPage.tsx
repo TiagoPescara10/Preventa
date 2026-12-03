@@ -12,11 +12,12 @@ import { FiltrosReparto } from './FiltrosReparto'
 import { TablaPanel } from './TablaPanel'
 
 const chip =
-  'shrink-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
+  'shrink-0 min-h-11 sm:min-h-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ' +
   'focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none'
 
 const enlaceSecundario =
-  'inline-flex items-center justify-center rounded-md bg-white px-4 py-2 text-sm font-medium ' +
+  'inline-flex min-h-11 sm:min-h-0 items-center justify-center rounded-md bg-white px-4 py-2 text-sm ' +
+  'font-medium ' +
   'text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50 focus-visible:ring-2 ' +
   'focus-visible:ring-slate-900 focus-visible:outline-none'
 
@@ -118,7 +119,7 @@ function ClientesSinPedido({ clientes }: { clientes: ClienteSinPedido[] }) {
               </div>
               <a
                 href={`tel:${paraLlamar(c.telefono)}`}
-                aria-label={`Llamar a ${c.nombre_fantasia} (${c.telefono})`}
+                aria-label={`${c.telefono}: llamar a ${c.nombre_fantasia}`}
                 className={enlaceSecundario}
               >
                 <span aria-hidden="true" className="mr-1.5">
