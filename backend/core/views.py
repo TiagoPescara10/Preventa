@@ -7,10 +7,19 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from core.esquema import TAG_SISTEMA, respuesta
+
 
 @extend_schema(
+    tags=[TAG_SISTEMA],
+    summary="Chequeo de vida",
+    description=(
+        "Responde 200 si la API está levantada. Lo usan Render (health check del deploy) y "
+        "el CI. No toca la base de datos.\n\n**Quién:** cualquiera (no requiere token)."
+    ),
     responses=inline_serializer("Health", {"status": serializers.CharField()}),
     auth=[],
+    examples=[respuesta("Funcionando", {"status": "ok"})],
 )
 @api_view(["GET"])
 @permission_classes([AllowAny])

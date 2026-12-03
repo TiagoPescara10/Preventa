@@ -201,7 +201,12 @@ class PrecioDeListaSerializer(serializers.Serializer):
 
     producto = ProductoSerializer(source="*", read_only=True)
     precio = serializers.DecimalField(
-        source="precio_en_lista", max_digits=12, decimal_places=2, read_only=True
+        source="precio_en_lista",
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+        allow_null=True,
+        help_text="null si el producto no tiene precio en la lista.",
     )
 
 

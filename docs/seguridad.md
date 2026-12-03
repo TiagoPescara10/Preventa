@@ -100,8 +100,13 @@ que importa: muchas contraseñas contra una misma cuenta.
 - **Acceso directo a la API en Render:** sigue abierto, porque Render no permite
   restringirlo a Vercel. Login, refresh y logout igual verifican el origen. Ver la
   limitación del límite por IP más arriba.
-- **Swagger (`/api/docs/`) y el admin de Django (`/admin/`)** quedan públicos en la API. El
-  admin exige un usuario staff y Swagger documenta la API, pero no da acceso a nada.
+- **Swagger (`/api/docs/`), Redoc (`/api/redoc/`) y el admin de Django (`/admin/`)**
+  quedan públicos en la API. El admin exige un usuario staff; Swagger y Redoc documentan la
+  API, pero no dan acceso a nada. Swagger guarda el token pegado en *Authorize* en el
+  `localStorage` de esa página, hasta que vence (15 minutos) o se toca *Logout*.
+- **Swagger y Redoc cargan su JavaScript de un CDN (jsDelivr).** Andan en la URL de Render,
+  que no manda CSP. A través del proxy de Vercel, la CSP del frontend (`script-src
+  'self'`) los bloquea, así que la documentación se abre desde la URL de la API.
 - **HSTS preload:** no se pide, porque la lista es casi irreversible y la API vive en un
   subdominio de `onrender.com`, que no es nuestro. Se evalúa con un dominio propio. Por eso
   `prod.py` silencia la advertencia `security.W021` de `check --deploy`.

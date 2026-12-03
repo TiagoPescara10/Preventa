@@ -160,13 +160,72 @@ CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS")
 
 # --- OpenAPI (drf-spectacular) ---------------------------------------------
 
+# Swagger UI en /api/docs/ y Redoc en /api/redoc/. La descripción general (autenticación,
+# errores, paginación) está en config/api.md. Los resúmenes, descripciones y ejemplos de
+# cada endpoint, en el esquema.py de cada app; las piezas compartidas, en core/esquema.py.
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Preventa API",
-    "DESCRIPTION": "API REST para la toma de pedidos de una distribuidora mayorista.",
-    "VERSION": "0.1.0",
+    "DESCRIPTION": (BASE_DIR / "config" / "api.md").read_text(encoding="utf-8"),
+    "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     # Estado del pedido y estados del historial usan las mismas opciones: un solo enum.
     "ENUM_NAME_OVERRIDES": {"EstadoPedidoEnum": "apps.pedidos.models.EstadoPedido"},
+    # Secciones de Swagger, en este orden (los nombres están en core/esquema.py).
+    "TAGS": [
+        {
+            "name": "Autenticación",
+            "description": "Login, renovación del access token, logout y usuario actual.",
+        },
+        {
+            "name": "Usuarios",
+            "description": "Alta y gestión de usuarios de los tres roles. Solo ADMIN.",
+        },
+        {
+            "name": "Zonas",
+            "description": "Zonas de reparto: días, hora de corte y pedido mínimo (RN-01, RN-02).",
+        },
+        {
+            "name": "Clientes",
+            "description": "Comercios que compran: zona, lista de precios y datos fiscales.",
+        },
+        {
+            "name": "Catálogo",
+            "description": (
+                "Categorías y productos (ABM y stock), y el catálogo con precios para armar "
+                "pedidos (HU-08)."
+            ),
+        },
+        {
+            "name": "Listas de precios",
+            "description": "Listas de precios y el precio de cada producto en cada lista (RN-05).",
+        },
+        {
+            "name": "Pedidos",
+            "description": "Alta, consulta, modificación, cancelación y cambio de estado.",
+        },
+        {
+            "name": "Panel",
+            "description": "Panel del día y consolidado de armado (HU-15 y HU-16).",
+        },
+        {"name": "Sistema", "description": "Endpoints técnicos (chequeo de vida)."},
+    ],
+    # 401, 403 y 404 comunes a todas las operaciones (core/esquema.py). El primero es el
+    # hook por defecto de spectacular, que hay que repetir al definir la lista.
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "core.esquema.agregar_errores_comunes",
+    ],
+    "SWAGGER_UI_SETTINGS": {
+        # El token pegado en "Authorize" sobrevive a recargar la página.
+        "persistAuthorization": True,
+        "docExpansion": "none",
+        "filter": True,
+        "displayRequestDuration": True,
+    },
+    # Redoc 2: el `redoc@latest` que trae drf-spectacular ya es Redoc 3, que no funciona
+    # con su plantilla (la página queda en blanco).
+    "REDOC_DIST": "https://cdn.jsdelivr.net/npm/redoc@2.5.1",
 }
 
 # --- Logs ------------------------------------------------------------------
