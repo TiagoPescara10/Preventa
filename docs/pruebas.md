@@ -110,122 +110,146 @@ En el test de RN-04 los dos pedidos usan productos distintos a propósito. Con e
 
 ## Pruebas de mutación
 
-Para comprobar que los tests detectan errores reales se introdujo a propósito un error por vez en el código ("mutación"), se corrieron los tests y se contó cuántos fallan. Un mutante que no hace fallar ningún test indica un hueco en las pruebas. Las mutaciones se eligieron a mano, una por cada regla y cada límite importante.
+Para comprobar que los tests detectan errores reales se introdujo a propósito un error por vez en el código ("mutación") y se corrieron los tests. Una mutación se considera detectada si hace fallar al menos un test; las tablas muestran el primero que falla. Un mutante que no hace fallar ningún test indica un hueco en las pruebas. Las mutaciones se eligieron a mano, una por cada regla y cada límite importante.
 
 ### Cómo correrlas
 
-El script `backend/scripts/mutaciones.py` aplica cada mutación reemplazando un fragmento del código, corre los tests, cuenta cuántos fallan y restaura el archivo original. Se corre desde `backend/`, con la base de tests disponible:
+El script `backend/scripts/mutaciones.py` aplica cada mutación reemplazando un fragmento del código y corre los tests del grupo con `pytest -x`, que corta en el primer test que falla. Se corre desde `backend/`, con Postgres disponible:
 
 ```bash
 cd backend
-.venv/bin/python scripts/mutaciones.py              # todos los grupos
-.venv/bin/python scripts/mutaciones.py servicios    # crear_pedido: unos 15 minutos
-.venv/bin/python scripts/mutaciones.py estados      # cambio de estado: unos 8 minutos
-.venv/bin/python scripts/mutaciones.py modificacion # modificar y cancelar: unos 12 minutos
-.venv/bin/python scripts/mutaciones.py fechas       # fecha de entrega: unos 10 segundos
+.venv/bin/python scripts/mutaciones.py                  # todos los grupos: unos 4 min 30 s
+.venv/bin/python scripts/mutaciones.py servicios        # crear_pedido: unos 3 min 50 s
+.venv/bin/python scripts/mutaciones.py estados          # cambio de estado: 1 min
+.venv/bin/python scripts/mutaciones.py modificacion     # modificar y cancelar: unos 2 min 20 s
+.venv/bin/python scripts/mutaciones.py fechas           # fecha de entrega: menos de 1 min
+.venv/bin/python scripts/mutaciones.py estados fechas   # varios grupos
+.venv/bin/python scripts/mutaciones.py -m "RN-11"       # solo las que tienen ese texto en el nombre
+.venv/bin/python scripts/mutaciones.py --listar         # grupos y nombres, sin correr nada
+.venv/bin/python scripts/mutaciones.py -j 1             # sin paralelismo (por defecto, 2 workers)
 ```
 
-- **Salida:** imprime las tablas de esta sección en Markdown, listas para pegar acá.
+- **Salida:** imprime en Markdown las tablas de esta sección, listas para pegar acá. El avance de cada mutación sale por la salida de errores.
 - **Código de salida:** termina con código 1 si alguna mutación no equivalente no hace fallar ningún test, y lista cuáles son.
-- **Chequeos previos:** antes de empezar comprueba que los tests pasan sin mutaciones y que cada fragmento aparece una sola vez en el archivo. Si cambiás el código y un fragmento ya no coincide, el script avisa cuál es: actualizá esa mutación en el script.
-- **Seguridad:** antes de mutar guarda una copia `<archivo>.orig` y restaura el original al terminar, también con Ctrl+C. Si encuentra una copia de una corrida que se cortó (por ejemplo, porque se cerró la terminal), no arranca: revisá el archivo con `git diff`, restauralo y borrá la copia.
-- **No correrlo mientras se edita el código:** durante la corrida, el archivo de `services.py` o `fechas.py` tiene el código mutado.
+- **Tests de cada grupo:** cada grupo corre solo los tests de su app o de su archivo (`apps/pedidos`, `test_cambiar_estado.py`, `test_modificar_cancelar.py`, `test_fechas.py`), no toda la suite.
+- **Workers:** cada worker trabaja sobre su propia copia del backend en un directorio temporal y con su propia base de tests. Dos workers nunca mutan el mismo archivo, y los tests de concurrencia de uno no ven los datos de otro.
+- **Base de tests:** al arrancar se crea una base plantilla y se migra una sola vez. Antes de cada corrida, la base del worker se clona de esa plantilla (`CREATE DATABASE ... TEMPLATE`, menos de un segundo) y pytest la usa con `--reuse-db`. No se reutiliza la base de la corrida anterior porque los tests con `transaction=True` vacían las tablas al terminar, incluidos los datos que cargan las migraciones; con `--reuse-db` solo, `test_la_migracion_deja_el_contador_listo_para_el_a_1001` falla.
+- **Chequeos previos:** antes de empezar comprueba que cada fragmento aparece una sola vez en el archivo. Si cambiás el código y un fragmento ya no coincide, el script avisa cuál es: actualizá esa mutación en el script. Los tests de cada grupo se corren también sin mutaciones, a la par de las primeras mutaciones; si alguno falla, la corrida se corta sin informar resultados. El control de un grupo se saltea si sus tests ya están dentro de los de otro grupo elegido: los de `estados`, `modificacion` y `fechas` están dentro de `apps/pedidos`.
+- **Seguridad:** el código del repo no se modifica nunca. La mutación se escribe en la copia del worker y se restaura ahí mismo al terminar cada corrida. Al final, el script comprueba que los archivos del repo no cambiaron. Con Ctrl+C corta los procesos de pytest y borra las copias y las bases de los workers. Los procesos hijos corren con `PYTHONDONTWRITEBYTECODE=1`, así Python nunca usa un `.pyc` de otra versión del archivo.
+- **Paralelismo y concurrencia:** con varios workers, un test de concurrencia podría no llegar a provocar la carrera por la carga de la máquina, y una mutación de bloqueos sobreviviría por azar. Por eso las que sobreviven se repiten solas, sin otros workers, antes de darlas por no detectadas.
 - **Agregar una mutación:** se suma una `Mutacion(nombre, original, mutado)` al grupo que corresponda. Si la mutación no cambia el comportamiento, se marca con `equivalente=True`.
+
+### Tiempos
+
+Medidos en la misma máquina (4 núcleos, Postgres local), con las 67 mutaciones de los cuatro grupos:
+
+| Versión del script | Tiempo |
+| --- | --- |
+| Antes: toda la app sin `-x`, base nueva en cada corrida, una mutación por vez | 59 min 27 s |
+| Con `-x` y base clonada de la plantilla, 1 worker | 6 min 14 s |
+| Ídem, 2 workers (por defecto) | 4 min 33 s |
+| Ídem, 3 workers | 5 min 16 s |
+
+Antes, por grupo, se estimaba multiplicando lo que tarda una corrida de sus tests por la cantidad de mutaciones más una: `servicios` unos 30 min (86 s × 21), `estados` unos 9 min (36 s × 15), `modificacion` unos 11 min (28 s × 23) y `fechas` unos 17 s (1,4 s × 12). Ahora, cada grupo solo con 2 workers: `servicios` 3 min 47 s, `estados` 59 s, `modificacion` 2 min 17 s y `fechas` 51 s. En los grupos chicos pesa el arranque, que crea y migra la plantilla. Una sola mutación por nombre tarda unos 40 s.
+
+La mayor parte de la mejora viene de `-x`. Cuando una mutación se detecta, pytest corta en el primer test que falla, y pytest-django deja los tests con `transaction=True`, los más lentos, para el final. Con más de 2 workers la corrida se vuelve más lenta: cada pytest usa un núcleo y Postgres compite por los mismos 4.
+
+Las corridas con 1, 2 y 3 workers dieron exactamente las mismas tablas, con el mismo primer test en cada mutación.
 
 ### `crear_pedido` (`services.py`), contra los 504 tests de `apps/pedidos`
 
-| Mutación | Tests que fallan |
-| --- | --- |
-| Sin `select_for_update` en los productos | 3 |
-| Sin bloqueo del cliente | 1 |
-| RN-01: `>=` cambiado por `>` en el mínimo | 4 |
-| RN-02: fecha de entrega = día del pedido | 71 |
-| RN-04: cuenta también los pedidos cancelados | 2 |
-| RN-04: sin el chequeo | 7 |
-| RN-05: toma el precio de cualquier lista | 5 |
-| RN-06: `<=` cambiado por `<` en el stock | 4 |
-| RN-06: no reserva el stock | 53 |
-| RN-06: informa la posición del ítem en vez del id del producto | 9 |
-| RN-06: el error no informa el ítem | 9 |
-| RN-07: el tope 999 queda excluido | 1 |
-| RN-07: sin chequeo de número entero | 7 |
-| RN-07: sin chequeo de productos repetidos | 3 |
-| RN-07: sin chequeo de pedido vacío | 3 |
-| RN-08: el total arranca en $1 en vez de $0 | 41 |
-| RN-09: sin chequeo de categoría inactiva | 1 |
-| RN-09: sin chequeo de cliente inactivo | 10 |
-| RN-09: sin chequeo de lista inactiva | 4 |
-| Orden: RN-06 antes que RN-04 | 1 |
+| Mutación | Detectada | Primer test que la detecta |
+| --- | --- | --- |
+| Sin `select_for_update` en los productos | Sí | `test_modificar_cancelar.py::test_rn06_bloquea_los_productos_viejos_y_nuevos_en_orden_de_id` |
+| Sin bloqueo del cliente | Sí | `test_crear_pedido.py::test_rn04_dos_pedidos_simultaneos_del_mismo_cliente_y_fecha` |
+| RN-01: `>=` cambiado por `>` en el mínimo | Sí | `test_crear_pedido.py::test_rn01_total_igual_al_minimo_se_confirma[igual-al-total]` |
+| RN-02: fecha de entrega = día del pedido | Sí | `test_api.py::test_el_cliente_confirma_un_pedido_y_recibe_numero_fecha_corte_y_total` |
+| RN-04: cuenta también los pedidos cancelados | Sí | `test_crear_pedido.py::test_rn04_si_el_primero_esta_cancelado_se_permite_uno_nuevo` |
+| RN-04: sin el chequeo | Sí | `test_api.py::test_rn04_segundo_pedido_misma_fecha_responde_409_con_el_numero` |
+| RN-05: toma el precio de cualquier lista | Sí | `test_crear_pedido.py::test_rn05_pedir_un_producto_sin_precio_en_la_lista_devuelve_400` |
+| RN-06: `<=` cambiado por `<` en el stock | Sí | `test_crear_pedido.py::test_rn06_pedir_justo_todo_el_stock_se_permite_y_lo_deja_en_cero` |
+| RN-06: no reserva el stock | Sí | `test_crear_pedido.py::test_rn06_confirmar_descuenta_el_stock` |
+| RN-06: informa la posición del ítem en vez del id del producto | Sí | `test_api.py::test_los_errores_de_regla_responden_status_codigo_e_item[RN-06-sin-stock-suficiente]` |
+| RN-06: el error no informa el ítem | Sí | `test_api.py::test_los_errores_de_regla_responden_status_codigo_e_item[RN-06-sin-stock-suficiente]` |
+| RN-07: el tope 999 queda excluido | Sí | `test_crear_pedido.py::test_rn07_cantidades_en_los_bordes_se_aceptan[999]` |
+| RN-07: sin chequeo de número entero | Sí | `test_api.py::test_los_errores_de_regla_responden_status_codigo_e_item[RN-07-cantidad-decimal]` |
+| RN-07: sin chequeo de productos repetidos | Sí | `test_crear_pedido.py::test_rn07_producto_repetido_devuelve_400_con_el_id_del_producto` |
+| RN-07: sin chequeo de pedido vacío | Sí | `test_api.py::test_los_errores_de_regla_responden_status_codigo_e_item[RN-07-sin-items]` |
+| RN-08: el total arranca en $1 en vez de $0 | Sí | `test_api.py::test_el_cliente_confirma_un_pedido_y_recibe_numero_fecha_corte_y_total` |
+| RN-09: sin chequeo de categoría inactiva | Sí | `test_crear_pedido.py::test_rn09_pedir_un_producto_de_categoria_inactiva_devuelve_400` |
+| RN-09: sin chequeo de cliente inactivo | Sí | `test_api.py::test_rn09_un_comercio_inactivo_recibe_403_con_el_motivo` |
+| RN-09: sin chequeo de lista inactiva | Sí | `test_crear_pedido.py::test_rn09_un_cliente_con_la_lista_inactiva_recibe_403` |
+| Orden: RN-06 antes que RN-04 | Sí | `test_crear_pedido.py::test_las_reglas_se_aplican_en_el_orden_definido[pedido-duplicado-antes-que-stock]` |
 
-Las 20 mutaciones hacen fallar al menos un test. En la primera corrida, "sin bloqueo del cliente" no hacía fallar ninguno (ver la sección de concurrencia); se corrigió el test y ahora falla. Los números subieron respecto de la corrida anterior porque `modificar_pedido` reutiliza las validaciones de `crear_pedido` (precios, stock, total y mínimo), así que sus tests también las ejercitan.
+Las 20 mutaciones hacen fallar al menos un test. En la primera corrida, "sin bloqueo del cliente" no hacía fallar ninguno (ver la sección de concurrencia); se corrigió el test y ahora falla.
 
 Al sumar la modificación se arreglaron dos fragmentos del script que ya no funcionaban en la versión anterior: el de RN-02 aparecía dos veces en `services.py` y el de "bloquea los pedidos sin orden de id" no coincidía con el código formateado por `ruff`. Los dos se reescribieron para que aparezcan exactamente una vez.
 
 ### Cambio de estado (`services.py`), contra los 77 tests de `test_cambiar_estado.py`
 
-| Mutación | Tests que fallan |
-| --- | --- |
-| Sin `select_for_update` en los pedidos | 4 |
-| Bloquea los pedidos sin orden de id | 3 |
-| RN-10: acepta cualquier transición | 37 |
-| RN-10: acepta quedarse en el mismo estado | 9 |
-| RN-10: el individual no valida la transición | 32 |
-| RN-10: un cliente puede cambiar el estado | 2 |
-| RN-10: no guarda el historial | 13 |
-| RN-10: el historial no guarda el motivo | 5 |
-| RN-10: el masivo cambia los que puede (parcial) | 4 |
-| RN-10: el masivo informa solo el primer pedido que falla | 2 |
-| Acepta cancelaciones | 8 |
-| RN-06: NO_ENTREGADO no devuelve el stock | 4 |
-| RN-06: devuelve el stock con cualquier cambio | 4 |
-| RN-06: devuelve el stock de todos los pedidos | 1 |
+| Mutación | Detectada | Primer test que la detecta |
+| --- | --- | --- |
+| Sin `select_for_update` en los pedidos | Sí | `test_cambiar_estado.py::test_masivo_bloquea_los_pedidos_en_orden_de_id` |
+| Bloquea los pedidos sin orden de id | Sí | `test_cambiar_estado.py::test_masivo_si_uno_no_puede_no_cambia_ninguno_y_lista_todos_los_que_fallan` |
+| RN-10: acepta cualquier transición | Sí | `test_cambiar_estado.py::test_rn10_cada_transicion_invalida_da_409_y_no_cambia_nada[CONFIRMADO-CONFIRMADO]` |
+| RN-10: acepta quedarse en el mismo estado | Sí | `test_cambiar_estado.py::test_rn10_cada_transicion_invalida_da_409_y_no_cambia_nada[CONFIRMADO-CONFIRMADO]` |
+| RN-10: el individual no valida la transición | Sí | `test_cambiar_estado.py::test_rn10_cada_transicion_invalida_da_409_y_no_cambia_nada[CONFIRMADO-CONFIRMADO]` |
+| RN-10: un cliente puede cambiar el estado | Sí | `test_cambiar_estado.py::test_rn10_un_cliente_no_puede_cambiar_el_estado` |
+| RN-10: no guarda el historial | Sí | `test_cambiar_estado.py::test_rn10_cada_transicion_valida_cambia_el_estado_y_deja_historial[CONFIRMADO-EN_PREPARACION]` |
+| RN-10: el historial no guarda el motivo | Sí | `test_cambiar_estado.py::test_rn10_cada_transicion_valida_cambia_el_estado_y_deja_historial[CONFIRMADO-EN_PREPARACION]` |
+| RN-10: el masivo cambia los que puede (parcial) | Sí | `test_cambiar_estado.py::test_masivo_si_uno_no_puede_no_cambia_ninguno_y_lista_todos_los_que_fallan` |
+| RN-10: el masivo informa solo el primer pedido que falla | Sí | `test_cambiar_estado.py::test_masivo_si_uno_no_puede_no_cambia_ninguno_y_lista_todos_los_que_fallan` |
+| Acepta cancelaciones | Sí | `test_cambiar_estado.py::test_las_cancelaciones_no_se_hacen_por_el_cambio_de_estado[CONFIRMADO]` |
+| RN-06: NO_ENTREGADO no devuelve el stock | Sí | `test_cambiar_estado.py::test_rn06_no_entregado_devuelve_el_stock` |
+| RN-06: devuelve el stock con cualquier cambio | Sí | `test_cambiar_estado.py::test_rn06_los_demas_cambios_no_tocan_el_stock[CONFIRMADO-EN_PREPARACION]` |
+| RN-06: devuelve el stock de todos los pedidos | Sí | `test_cambiar_estado.py::test_rn06_no_entregado_devuelve_solo_lo_de_ese_pedido` |
 
 Las 14 mutaciones hacen fallar al menos un test. En la primera corrida, "NO_ENTREGADO no devuelve el stock" borraba la línea y dejaba el `if` vacío: fallaba por un error de sintaxis y no por los tests. Ahora la reemplaza por `pass`.
 
 ### Modificar y cancelar (`services.py`), contra los 125 tests de `test_modificar_cancelar.py`
 
-| Mutación | Tests que fallan |
-| --- | --- |
-| RN-03: se modifica y cancela libremente después del corte | 17 |
-| RN-03: se modifica un pedido que no está CONFIRMADO | 10 |
-| RN-03: el cliente toca pedidos ajenos | 2 |
-| Modificar sin bloquear el pedido | 1 |
-| Cancelar sin bloquear el pedido | 2 |
-| RN-09: no valida el comercio al modificar | 1 |
-| RN-05: los ítems sin cambios toman el precio vigente | 3 |
-| RN-05 y RN-09: cambiar la cantidad cuenta como sin cambios | 14 |
-| RN-06: exige stock para la cantidad total, no la diferencia | 4 |
-| RN-06: no ajusta el stock al modificar | 10 |
-| RN-06: no bloquea los productos que se sacan | 14 |
-| RN-01: no exige el mínimo al modificar | 1 |
-| RN-01: usa la zona actual del cliente y no la del pedido | 1 |
-| No registra la modificación | 10 |
-| Registra una modificación aunque nada cambie | 1 |
-| RN-10: cancelar no valida la transición | 15 |
-| RN-06: cancelar no devuelve el stock | 10 |
-| RN-11: cualquiera cancela después del corte | 13 |
-| RN-11: el operador cancela después del corte | 6 |
-| RN-11: el motivo no es obligatorio | 5 |
-| puede_cancelar: el operador también después del corte | 6 |
-| puede_cancelar: no mira TRANSICIONES | 10 |
+| Mutación | Detectada | Primer test que la detecta |
+| --- | --- | --- |
+| RN-03: se modifica y cancela libremente después del corte | Sí | `test_modificar_cancelar.py::test_rn03_despues_del_corte_nadie_modifica[CLIENTE-en-el-corte]` |
+| RN-03: se modifica un pedido que no está CONFIRMADO | Sí | `test_modificar_cancelar.py::test_rn03_solo_se_modifica_un_pedido_confirmado_aunque_falte_para_el_corte[EN_PREPARACION]` |
+| RN-03: el cliente toca pedidos ajenos | Sí | `test_modificar_cancelar.py::test_rn03_un_cliente_no_modifica_un_pedido_ajeno` |
+| Modificar sin bloquear el pedido | Sí | `test_modificar_cancelar.py::test_modificar_y_cancelar_el_mismo_pedido_a_la_vez` |
+| Cancelar sin bloquear el pedido | Sí | `test_modificar_cancelar.py::test_modificar_y_cancelar_el_mismo_pedido_a_la_vez` |
+| RN-09: no valida el comercio al modificar | Sí | `test_modificar_cancelar.py::test_rn09_un_comercio_inactivo_no_puede_modificar` |
+| RN-05: los ítems sin cambios toman el precio vigente | Sí | `test_modificar_cancelar.py::test_rn05_los_items_sin_cambios_conservan_su_precio_y_los_cambiados_toman_el_vigente` |
+| RN-05 y RN-09: cambiar la cantidad cuenta como sin cambios | Sí | `test_modificar_cancelar.py::test_rn03_modificar_antes_del_corte_funciona_para_los_tres_roles[CLIENTE]` |
+| RN-06: exige stock para la cantidad total, no la diferencia | Sí | `test_modificar_cancelar.py::test_rn06_se_puede_llegar_al_stock_mas_lo_ya_reservado` |
+| RN-06: no ajusta el stock al modificar | Sí | `test_modificar_cancelar.py::test_rn03_modificar_antes_del_corte_funciona_para_los_tres_roles[CLIENTE]` |
+| RN-06: no bloquea los productos que se sacan | Sí | `test_modificar_cancelar.py::test_rn03_modificar_antes_del_corte_funciona_para_los_tres_roles[CLIENTE]` |
+| RN-01: no exige el mínimo al modificar | Sí | `test_modificar_cancelar.py::test_rn01_modificar_bajando_del_minimo_se_rechaza` |
+| RN-01: usa la zona actual del cliente y no la del pedido | Sí | `test_modificar_cancelar.py::test_rn01_usa_el_minimo_de_la_zona_copiada_en_el_pedido` |
+| No registra la modificación | Sí | `test_modificar_cancelar.py::test_rn03_modificar_antes_del_corte_funciona_para_los_tres_roles[CLIENTE]` |
+| Registra una modificación aunque nada cambie | Sí | `test_modificar_cancelar.py::test_modificar_sin_cambios_no_guarda_nada` |
+| RN-10: cancelar no valida la transición | Sí | `test_modificar_cancelar.py::test_rn10_despachado_o_final_no_se_cancela_409[DESPACHADO-permitidos0]` |
+| RN-06: cancelar no devuelve el stock | Sí | `test_modificar_cancelar.py::test_rn03_cancelar_antes_del_corte_sin_motivo_para_los_tres_roles[CLIENTE]` |
+| RN-11: cualquiera cancela después del corte | Sí | `test_modificar_cancelar.py::test_rn11_despues_del_corte_sin_motivo_devuelve_400[none]` |
+| RN-11: el operador cancela después del corte | Sí | `test_modificar_cancelar.py::test_rn11_despues_del_corte_un_operador_recibe_403` |
+| RN-11: el motivo no es obligatorio | Sí | `test_modificar_cancelar.py::test_rn11_despues_del_corte_sin_motivo_devuelve_400[none]` |
+| puede_cancelar: el operador también después del corte | Sí | `test_modificar_cancelar.py::test_el_detalle_dice_lo_mismo_que_los_servicios[OPERADOR-CONFIRMADO-en-el-corte]` |
+| puede_cancelar: no mira TRANSICIONES | Sí | `test_modificar_cancelar.py::test_el_detalle_dice_lo_mismo_que_los_servicios[ADMIN-DESPACHADO-antes]` |
 
 Las 22 mutaciones hacen fallar al menos un test.
 
 ### `fechas.py`, contra los 59 tests de `test_fechas.py`
 
-| Mutación | Tests que fallan |
-| --- | --- |
-| El instante exacto del corte llega (`<` cambiado por `<=`) | 17 |
-| `llega_al_corte` con `<=` | 2 |
-| No convierte el momento a hora de Córdoba | 3 |
-| Zona horaria UTC en vez de Córdoba | 6 |
-| El corte es el mismo día del reparto (no el anterior) | 24 |
-| El corte es dos días antes | 31 |
-| Busca repartos solo en los próximos 7 días (no 8) | 5 |
-| Ignora los días de reparto de la zona | 26 |
-| Sin chequeo de zona sin días | 2 |
-| Acepta momentos sin zona horaria | 1 |
-| Busca repartos desde el mismo día (no desde mañana) | 0 (equivalente) |
+| Mutación | Detectada | Primer test que la detecta |
+| --- | --- | --- |
+| El instante exacto del corte llega (`<` cambiado por `<=`) | Sí | `test_fechas.py::test_rn02_zona_norte_martes_y_viernes_corte_18[lun-18:00-exacto-sale-viernes]` |
+| `llega_al_corte` con `<=` | Sí | `test_fechas.py::test_rn02_llega_al_corte_solo_si_es_anterior[exacto]` |
+| No convierte el momento a hora de Córdoba | Sí | `test_fechas.py::test_rn02_el_momento_se_convierte_a_hora_de_cordoba[utc-martes-es-lunes-en-cordoba]` |
+| Zona horaria UTC en vez de Córdoba | Sí | `test_fechas.py::test_rn02_el_corte_en_utc_es_tres_horas_despues` |
+| El corte es el mismo día del reparto (no el anterior) | Sí | `test_fechas.py::test_rn02_el_corte_es_el_dia_anterior_a_la_hora_de_corte[martes-corte-el-lunes-18]` |
+| El corte es dos días antes | Sí | `test_fechas.py::test_rn02_el_corte_es_el_dia_anterior_a_la_hora_de_corte[martes-corte-el-lunes-18]` |
+| Busca repartos solo en los próximos 7 días (no 8) | Sí | `test_fechas.py::test_rn02_zona_que_reparte_un_solo_dia[exacto-espera-una-semana]` |
+| Ignora los días de reparto de la zona | Sí | `test_fechas.py::test_rn02_zona_norte_martes_y_viernes_corte_18[lun-18:00-exacto-sale-viernes]` |
+| Sin chequeo de zona sin días | Sí | `test_fechas.py::test_rn02_zona_sin_dias_de_reparto_no_permite_pedir[lista-vacia]` |
+| Acepta momentos sin zona horaria | Sí | `test_fechas.py::test_un_momento_sin_zona_horaria_es_un_error_de_programacion` |
+| Busca repartos desde el mismo día (no desde mañana) | No (equivalente) | — |
 
 La última mutación es **equivalente**: no cambia el comportamiento, así que ningún test puede detectarla. El corte de un reparto de hoy fue ayer a la hora de corte, y eso siempre es anterior a cualquier momento de hoy, por lo que ese día nunca se elige. El código empieza a buscar desde mañana solo para que la intención quede clara.
 
