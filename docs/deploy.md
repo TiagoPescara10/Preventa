@@ -4,6 +4,24 @@ Guía paso a paso para publicar Preventa con los planes gratis de **Supabase** (
 datos), **Render** (API) y **Vercel** (frontend), con **UptimeRobot** para que nada se
 duerma. Está pensada para alguien que nunca desplegó: seguila en orden.
 
+## Qué quedó en producción
+
+| Pieza | Dónde | Detalle |
+|---|---|---|
+| Frontend | <https://preventa-eight.vercel.app> | Proyecto de Vercel con *Root Directory* `frontend`. Es el `<FRONT>` de esta guía. |
+| API | <https://preventa-api.onrender.com> | Servicio `preventa-api` de Render (plan Free, región `virginia`), creado desde [`render.yaml`](../render.yaml). Es el `<API>` de esta guía. |
+| Base de datos | Supabase (plan Free, región East US / North Virginia) | PostgreSQL por el **Session pooler** (`…pooler.supabase.com:5432`), con SSL obligatorio. Misma zona que Render (`virginia`). |
+| Monitor | UptimeRobot | Monitor HTTP(s) cada 5 minutos a <https://preventa-api.onrender.com/api/v1/health/db/>, en estado *Up*. |
+| Documentación de la API | <https://preventa-api.onrender.com/api/docs/> (Swagger) y <https://preventa-api.onrender.com/api/redoc/> (Redoc) | Se abren en Render, no en Vercel (ver «Problemas comunes»). |
+
+- `CSRF_TRUSTED_ORIGINS` en Render: `https://preventa-eight.vercel.app`.
+- El rewrite de `/api/(.*)` en [`frontend/vercel.json`](../frontend/vercel.json) apunta a
+  `https://preventa-api.onrender.com/api/$1`.
+- Un push a `main` despliega las dos partes (ver «Actualizar»).
+
+Si volvés a desplegar desde cero en otras cuentas, las URLs van a ser otras: seguí la guía
+con tus propios `<FRONT>` y `<API>`.
+
 ## Cómo queda armado
 
 ```
@@ -73,7 +91,8 @@ primero elegís el nombre del proyecto de Vercel y después confirmás las dos U
 **Elegí ya el nombre del proyecto de Vercel.** De él sale la URL del frontend:
 `https://<nombre>.vercel.app`. Por ejemplo, `preventa-tiago` da
 `https://preventa-tiago.vercel.app`. Abrí esa URL en el navegador: si responde «404: NOT
-FOUND» de Vercel, el nombre está libre. Anotala; en este documento es `<FRONT>`.
+FOUND» de Vercel, el nombre está libre. Anotala; en este documento es `<FRONT>`. En la
+instalación actual es `https://preventa-eight.vercel.app`.
 
 ## 1. Base de datos en Supabase
 
@@ -372,15 +391,18 @@ sea la tuya y no la de Vercel:
      `NUM_PROXIES=1`.
 
    Se cambia en Render → **Environment**.
-5. Probá el límite: once logins fallidos seguidos con el mismo email dan **429** con el
-   tiempo de espera.
+5. Probá el límite: el undécimo intento de login con el mismo email en una hora da
+   **429** con el tiempo de espera. Cuentan todos los intentos, buenos y malos (10 por
+   hora por email y 20 por minuto por IP).
 
 **Admin de Django y documentación**
 
 - `https://<API>/admin/` muestra el login del admin **con estilos**: WhiteNoise sirve los
   estáticos.
-- `https://<API>/api/docs/` (Swagger) y `https://<API>/api/redoc/`. Se abren desde la URL
-  de Render: por el proxy de Vercel, la CSP bloquea su JavaScript del CDN (ver
+- `https://<API>/api/docs/` (Swagger) y `https://<API>/api/redoc/`. En producción:
+  <https://preventa-api.onrender.com/api/docs/> y
+  <https://preventa-api.onrender.com/api/redoc/>. Se abren desde la URL de Render: por el
+  proxy de Vercel quedan en blanco (ver «Problemas comunes» y
   [seguridad.md](seguridad.md)).
 
 **UptimeRobot**
@@ -425,6 +447,7 @@ Según la documentación de Supabase, hoy es un año. Los datos no se pierden al
 | El login da 403 | `CSRF_TRUSTED_ORIGINS` no coincide exactamente con la URL del frontend (protocolo, sin barra final). En un deploy de preview es lo esperado. |
 | El admin se ve sin estilos | Falló `collectstatic`: revisá el log del build. |
 | El primer pedido del día tarda un minuto | La API estaba dormida. Revisá que el monitor de UptimeRobot esté activo. |
+| `<FRONT>/api/docs/` (o `/api/redoc/`) queda en blanco | Es lo esperado. El proxy de Vercel devuelve la página de Swagger UI que arma Django, pero con la CSP de `vercel.json` (`script-src 'self'`). Esa CSP bloquea los scripts de Swagger UI, que vienen del CDN (`cdn.jsdelivr.net`), y el script inline que la inicializa. En la consola aparece `Refused to load the script … because it violates the Content Security Policy`. No aflojes la CSP de la app por esto: la documentación se abre en Render, <https://preventa-api.onrender.com/api/docs/> (Swagger) y <https://preventa-api.onrender.com/api/redoc/> (Redoc). |
 
 ## Actualizar
 

@@ -86,7 +86,7 @@ Un intento de acción no permitida responde `403 Forbidden`. Pedir un recurso de
 
 ## Entidades y modelo de datos
 
-Diez tablas en cuatro apps de Django. Todas tienen `id`, `creado_en` y `actualizado_en`; las que admiten baja lógica tienen `activo` (booleano).
+Doce tablas en cuatro apps de Django. Todas tienen `id`, y todas menos ContadorPedidos tienen `creado_en` y `actualizado_en`; las que admiten baja lógica tienen `activo` (booleano).
 
 | Entidad | App | Campos principales | Relaciones y restricciones |
 | --- | --- | --- | --- |
@@ -101,6 +101,7 @@ Diez tablas en cuatro apps de Django. Todas tienen `id`, `creado_en` y `actualiz
 | ItemPedido | pedidos | cantidad (entero > 0), precio unitario (copiado al confirmar), subtotal | FK a Pedido y a Producto. Único por par (pedido, producto) |
 | HistorialEstado | pedidos | estado anterior, estado nuevo, fecha y hora, motivo (opcional) | FK a Pedido y a Usuario |
 | ModificacionPedido | pedidos | fecha y hora, total anterior, total nuevo, cambios (por producto: cantidad antes y después) | FK a Pedido y a Usuario. Una fila por cada modificación de ítems que cambia algo |
+| ContadorPedidos | pedidos | prefijo (único, ej. `A`), último número usado | Sin relaciones. Numera los pedidos sin repetir ni dejar huecos (RN-14) |
 
 **Decisiones de diseño**
 
@@ -108,7 +109,7 @@ Diez tablas en cuatro apps de Django. Todas tienen `id`, `creado_en` y `actualiz
 - Precio unitario y zona se copian en el pedido al confirmar, para que un cambio posterior no altere pedidos ya hechos (RN-05).
 - Nada se borra físicamente si tiene pedidos asociados: se desactiva (RN-09).
 - Índices en `Pedido(fecha_entrega, estado)`, `Pedido(cliente)` y `Cliente(zona)`, que son los filtros del panel.
-- El diagrama entidad-relación va como imagen en `docs/modelo-datos.md`, generado desde los modelos.
+- El diagrama entidad-relación está en [modelo-datos.md](modelo-datos.md#diagrama-entidad-relación), como `erDiagram` de Mermaid hecho a partir de los modelos y las migraciones.
 
 ## Estados del pedido
 
