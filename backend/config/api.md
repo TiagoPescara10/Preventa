@@ -45,7 +45,9 @@ Cada endpoint dice quién puede usarlo. Si el rol no puede, responde 403.
 
 En los errores de reglas:
 
-- `codigo` es la regla (RN-01 a RN-15);
+- `codigo` es la regla (RN-01 a RN-15). El único código que no es una regla es
+  `VINCULO_CLIENTE`: al crear o editar un usuario cuyo rol y comercio no cuadran (un
+  CLIENTE sin comercio, o un ADMIN u OPERADOR con uno);
 - `detalle` es un mensaje en castellano listo para mostrar;
 - `item` aparece si el problema es de un ítem del pedido, con el id de su producto;
 - algunas reglas agregan campos: RN-10 agrega `estado_actual` y `permitidos` y, en el
