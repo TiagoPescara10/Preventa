@@ -20,11 +20,11 @@ Los tests usan PostgreSQL (puerto 5433 en desarrollo): los bloqueos `select_for_
 | `tests/test_fechas.py` | Fecha de entrega y corte (RN-02). Funciones puras, sin base | 59 |
 | `tests/test_crear_pedido.py` | El servicio `crear_pedido`: una sección por regla, orden de las reglas, atomicidad y concurrencia | 65 |
 | `tests/test_cambiar_estado.py` | `cambiar_estado` y `cambiar_estado_masivo` (RN-10 y devolución de stock de RN-06): cada transición válida e inválida, permisos, masivo todo o nada, concurrencia y los endpoints `/estado/` y `/estado-masivo/` | 77 |
-| `tests/test_modificar_cancelar.py` | `modificar_pedido` y `cancelar_pedido`: RN-03 y RN-11 por rol y alrededor del corte, lo que se reaplica de crear (RN-01, RN-05, RN-06, RN-07, RN-08, RN-09), atomicidad, concurrencia, que `puede_modificar` y `puede_cancelar` del detalle digan lo mismo que los servicios, y los endpoints `/items/` y `/cancelar/` | 125 |
+| `tests/test_modificar_cancelar.py` | `modificar_pedido` y `cancelar_pedido`: RN-03 y RN-11 por rol y alrededor del corte, lo que se reaplica de crear (RN-01, RN-05, RN-06, RN-07, RN-08, RN-09), atomicidad, concurrencia, que `puede_modificar` y `puede_cancelar` del detalle digan lo mismo que los servicios, y los endpoints `/items/` y `/cancelar/` | 126 |
 | `tests/test_panel.py` | Panel del día (HU-15): cada indicador (cantidad, monto, bultos, por estado), cada filtro (fecha, zona, estado), los comercios que no pidieron, la fecha por defecto (próximo reparto, en hora de Córdoba), el endpoint `/panel/`, permisos y cantidad de consultas | 63 |
 | `tests/test_consolidado.py` | Consolidado de armado (HU-16, RN-13): suma por producto, estados que entran y que no, otras fechas y zonas, una hoja por zona, orden de las filas por categoría y nombre, consolidado vacío, fecha por defecto, el endpoint `/consolidado/`, permisos y cantidad de consultas | 37 |
 | `tests/test_pedido_operador.py` | HU-11: ADMIN y OPERADOR cargan un pedido a nombre de un comercio, con las mismas reglas y respuestas que si lo mandara el comercio | 38 |
-| `tests/test_api.py` | `POST /api/v1/pedidos/`: formato de la respuesta, status, código e ítem de cada error, permisos | 22 |
+| `tests/test_api.py` | `POST /api/v1/pedidos/`: formato de la respuesta, status, código e ítem de cada error, permisos | 19 |
 | `tests/test_models.py` | Restricciones de la base (respaldo de RN-04, RN-07, RN-08, RN-10 y RN-14) | 50 |
 | `tests/test_services.py` | Numeración correlativa (RN-14), incluida la concurrencia | 5 |
 | `tests/test_admin.py` | El admin de Django es de solo lectura | 6 |
@@ -121,7 +121,7 @@ El script `backend/scripts/mutaciones.py` aplica cada mutación reemplazando un 
 
 ```bash
 cd backend
-.venv/bin/python scripts/mutaciones.py                  # todos los grupos: unos 6 min
+.venv/bin/python scripts/mutaciones.py                  # todos los grupos: unos 7 min
 .venv/bin/python scripts/mutaciones.py servicios        # crear_pedido: unos 3 min 50 s
 .venv/bin/python scripts/mutaciones.py estados          # cambio de estado: 1 min
 .venv/bin/python scripts/mutaciones.py modificacion     # modificar y cancelar: unos 2 min 20 s
@@ -144,6 +144,36 @@ cd backend
 - **Paralelismo y concurrencia:** con varios workers, un test de concurrencia podría no llegar a provocar la carrera por la carga de la máquina, y una mutación de bloqueos sobreviviría por azar. Por eso las que sobreviven se repiten solas, sin otros workers, antes de darlas por no detectadas.
 - **Agregar una mutación:** se suma una `Mutacion(nombre, original, mutado)` al grupo que corresponda. Si la mutación no cambia el comportamiento, se marca con `equivalente=True`. Si muta otro archivo que el del grupo, se indica con `archivo=`: el grupo `panel` muta `selectors.py` y también `proximo_reparto` y `hoy_en_cordoba` de `fechas.py`.
 
+### Última corrida completa
+
+Corrida del **9 de diciembre de 2026** (11:48), con todos los grupos, 2 workers y la base
+local de Postgres en el puerto 5433. **Tiempo real total: 7 min 5 s** (425,2 s medidos con
+`/usr/bin/time`). Ninguna mutación no equivalente sobrevivió y el script terminó con código 0.
+
+| Grupo | Archivo mutado | Tests | Mutantes | Muertos | Sobrevivientes | Equivalentes | Puntaje |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `servicios` | `services.py` (`crear_pedido`) | `apps/pedidos` (626) | 20 | 20 | 0 | 0 | 100 % |
+| `estados` | `services.py` (cambio de estado) | `test_cambiar_estado.py` (77) | 14 | 14 | 0 | 0 | 100 % |
+| `modificacion` | `services.py` (modificar y cancelar) | `test_modificar_cancelar.py` (126) | 22 | 22 | 0 | 0 | 100 % |
+| `fechas` | `fechas.py` | `test_fechas.py` (59) | 11 | 10 | 0 | 1 | 100 % |
+| `panel` | `selectors.py` y `fechas.py` | `test_panel.py` (63) | 22 | 22 | 0 | 0 | 100 % |
+| `consolidado` | `selectors.py` | `test_consolidado.py` (37) | 14 | 13 | 0 | 1 | 100 % |
+| **Total** | | | **103** | **101** | **0** | **2** | **100 %** |
+
+- **Puntaje** = muertos / (mutantes − equivalentes). Contando las equivalentes como no
+  detectadas, el puntaje bruto es 101 / 103 = 98,1 %.
+- Las dos que no hacen fallar ningún test son equivalentes: no cambian el comportamiento.
+  - `fechas.py:40`, `_DIAS_A_REVISAR = range(1, 9)` → `range(0, 9)`. Revisar también el
+    día del pedido no cambia nada: el corte del reparto de hoy fue ayer, así que
+    `momento < corte` siempre es falso y hoy nunca se elige.
+  - `selectors.py:119`, sin el filtro de zona de los pedidos en `_filtrar_por_entrega`.
+    Para el consolidado no cambia el resultado: las hojas se filtran por zona y las filas y
+    los totales se agrupan por la zona de cada pedido, así que el filtro solo achica la
+    consulta. La misma línea la usan el panel y el listado, donde sí importa: la mutación
+    «Zona: los indicadores ignoran la zona» del grupo `panel` la detecta.
+- Las 103 filas de las tablas de abajo salieron iguales a las de la corrida anterior: mismo
+  resultado y mismo primer test en cada mutación.
+
 ### Tiempos
 
 Medidos en la misma máquina (4 núcleos, Postgres local), con las 67 mutaciones de los cuatro grupos:
@@ -159,9 +189,9 @@ Antes, por grupo, se estimaba multiplicando lo que tarda una corrida de sus test
 
 La mayor parte de la mejora viene de `-x`. Cuando una mutación se detecta, pytest corta en el primer test que falla, y pytest-django deja los tests con `transaction=True`, los más lentos, para el final. Con más de 2 workers la corrida se vuelve más lenta: cada pytest usa un núcleo y Postgres compite por los mismos 4.
 
-Las corridas con 1, 2 y 3 workers dieron exactamente las mismas tablas, con el mismo primer test en cada mutación. Con el grupo `panel` (HU-15) eran 89 mutaciones, y la corrida completa con 2 workers tardaba 5 min 28 s. El grupo `consolidado` (HU-16) suma 14 más, que solo tardan unos 40 s.
+Las corridas con 1, 2 y 3 workers dieron exactamente las mismas tablas, con el mismo primer test en cada mutación. Con el grupo `panel` (HU-15) eran 89 mutaciones, y la corrida completa con 2 workers tardaba 5 min 28 s. El grupo `consolidado` (HU-16) suma 14 más, que solo tardan unos 40 s. La corrida completa del 9 de diciembre, con las 103 mutaciones de los seis grupos, tardó 7 min 5 s (ver «Última corrida completa»).
 
-### `crear_pedido` (`services.py`), contra los 504 tests de `apps/pedidos`
+### `crear_pedido` (`services.py`), contra los 626 tests de `apps/pedidos`
 
 | Mutación | Detectada | Primer test que la detecta |
 | --- | --- | --- |
@@ -211,7 +241,7 @@ Al sumar la modificación se arreglaron dos fragmentos del script que ya no func
 
 Las 14 mutaciones hacen fallar al menos un test. En la primera corrida, "NO_ENTREGADO no devuelve el stock" borraba la línea y dejaba el `if` vacío: fallaba por un error de sintaxis y no por los tests. Ahora la reemplaza por `pass`.
 
-### Modificar y cancelar (`services.py`), contra los 125 tests de `test_modificar_cancelar.py`
+### Modificar y cancelar (`services.py`), contra los 126 tests de `test_modificar_cancelar.py`
 
 | Mutación | Detectada | Primer test que la detecta |
 | --- | --- | --- |
